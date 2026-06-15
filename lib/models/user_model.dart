@@ -177,8 +177,24 @@ class UserModel {
           legacyRole == 'Church Treasure') {
         role = UserRole.churchTreasurer;
       } else if (roleTitle == 'District Pastor' ||
+          roleTitle == 'Pastor' ||
           legacyRole == 'District Pastor') {
+        // 'Pastor' was the legacy label for districtPastor before v3.0.8
         role = UserRole.districtPastor;
+      } else if (roleTitle == 'Mission Admin' ||
+          legacyRole == 'Mission Admin') {
+        role = UserRole.missionAdmin;
+      } else if (roleTitle == 'Ministerial Secretary' ||
+          legacyRole == 'Ministerial Secretary') {
+        role = UserRole.ministerialSecretary;
+      } else if (roleTitle == 'Mission Officer' ||
+          roleTitle == 'Officer' ||
+          legacyRole == 'Officer') {
+        role = UserRole.officer;
+      } else if (roleTitle == 'Mission Director' ||
+          roleTitle == 'Director' ||
+          legacyRole == 'Director') {
+        role = UserRole.director;
       }
     }
 
@@ -220,6 +236,11 @@ class UserModel {
 
   // Get user role as string
   String get roleString => userRole.displayName;
+
+  // Display role: falls back to roleTitle when userRole is still the generic
+  // 'user' value (e.g. onboarding write was blocked before the rule fix).
+  String get displayRole =>
+      userRole == UserRole.user && roleTitle != null ? roleTitle! : roleString;
 
   // Permission checks
   bool canManageUsers() => userRole.level >= UserRole.admin.level;

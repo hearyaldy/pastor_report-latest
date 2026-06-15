@@ -434,7 +434,7 @@ class _ImprovedDashboardScreenState extends State<ImprovedDashboardScreen> {
           Icon(_getRoleIcon(user), size: 14, color: Colors.white),
           const SizedBox(width: 6),
           Text(
-            user.roleString.toUpperCase(),
+            user.displayRole.toUpperCase(),
             style: TextStyle(
               fontSize: 11,
               fontWeight: FontWeight.bold,
