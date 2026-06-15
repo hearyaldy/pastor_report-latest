@@ -443,6 +443,80 @@ class FinancialReportService {
   }
 
   /// Get all reports for a specific month (optimized for loading reports by month)
+  /// Get reports submitted by a specific user for a given month.
+  /// Used as a fallback when districtId is not set on older reports.
+  Future<List<FinancialReport>> getReportsBySubmitterAndMonth(
+    String submittedBy,
+    DateTime month,
+  ) async {
+    try {
+      final startOfMonth = DateTime(month.year, month.month, 1);
+      final endOfMonth = DateTime(month.year, month.month + 1, 0, 23, 59, 59);
+
+      final querySnapshot = await _firestore
+          .collection(_collectionName)
+          .where('submittedBy', isEqualTo: submittedBy)
+          .where('month',
+              isGreaterThanOrEqualTo: Timestamp.fromDate(startOfMonth))
+          .where('month', isLessThanOrEqualTo: Timestamp.fromDate(endOfMonth))
+          .get();
+
+      return querySnapshot.docs
+          .map((doc) => FinancialReport.fromSnapshot(doc))
+          .toList();
+    } catch (e) {
+      debugPrint('❌ Error getting reports by submitter and month: $e');
+      return [];
+    }
+  }
+
+  /// Get reports within a date range (YTD support)
+  Future<List<FinancialReport>> getReportsByDateRange(
+    DateTime start,
+    DateTime end, {
+    String? districtId,
+  }) async {
+    try {
+      final startDate = DateTime(start.year, start.month, 1);
+      final endDate = DateTime(end.year, end.month + 1, 0, 23, 59, 59);
+      var query = _firestore
+          .collection(_collectionName)
+          .where('month',
+              isGreaterThanOrEqualTo: Timestamp.fromDate(startDate))
+          .where('month', isLessThanOrEqualTo: Timestamp.fromDate(endDate));
+      if (districtId != null && districtId.isNotEmpty) {
+        query = query.where('districtId', isEqualTo: districtId);
+      }
+      final snap = await query.get();
+      return snap.docs.map((d) => FinancialReport.fromSnapshot(d)).toList();
+    } catch (e) {
+      throw Exception('Failed to get reports by date range: $e');
+    }
+  }
+
+  /// Get reports for a submitter within a date range (YTD fallback)
+  Future<List<FinancialReport>> getReportsBySubmitterAndDateRange(
+    String submittedBy,
+    DateTime start,
+    DateTime end,
+  ) async {
+    try {
+      final startDate = DateTime(start.year, start.month, 1);
+      final endDate = DateTime(end.year, end.month + 1, 0, 23, 59, 59);
+      final snap = await _firestore
+          .collection(_collectionName)
+          .where('submittedBy', isEqualTo: submittedBy)
+          .where('month',
+              isGreaterThanOrEqualTo: Timestamp.fromDate(startDate))
+          .where('month', isLessThanOrEqualTo: Timestamp.fromDate(endDate))
+          .get();
+      return snap.docs.map((d) => FinancialReport.fromSnapshot(d)).toList();
+    } catch (e) {
+      debugPrint('❌ Error getting reports by submitter and date range: $e');
+      return [];
+    }
+  }
+
   Future<List<FinancialReport>> getReportsByMonth(
     DateTime month, {
     String? missionId,

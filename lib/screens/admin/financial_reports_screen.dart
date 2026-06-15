@@ -568,96 +568,140 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen>
   }
 
   Widget _buildFilters() {
+    final user = Provider.of<AuthProvider>(context, listen: false).user;
+    final isDistrictPastor = user?.userRole == UserRole.districtPastor;
+
     return SliverToBoxAdapter(
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 16),
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Mission selector
-            _buildFilterDropdown(
-              'Mission',
-              _selectedMissionId,
-              [
-                const DropdownMenuItem(
-                    value: null, child: Text('All Missions')),
-                ..._missions.map((m) => DropdownMenuItem(
-                      value: m.id,
-                      child: Text(m.name, overflow: TextOverflow.ellipsis),
-                    )),
-              ],
-              (value) {
-                setState(() {
-                  _selectedMissionId = value;
-                  _selectedRegionId = null;
-                  _selectedDistrictId = null;
-                  _selectedChurchId = null;
-                });
-                _loadData();
-              },
-              Icons.business,
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: _buildFilterDropdown(
-                    'Region',
-                    _selectedRegionId,
-                    [
-                      const DropdownMenuItem(
-                          value: null, child: Text('All Regions')),
-                      ..._regions
-                          .where((r) =>
-                              _selectedMissionId == null ||
-                              r.missionId == _selectedMissionId)
-                          .map((r) => DropdownMenuItem(
-                                value: r.id,
-                                child: Text(r.name,
-                                    overflow: TextOverflow.ellipsis),
-                              )),
-                    ],
-                    (value) {
-                      setState(() {
-                        _selectedRegionId = value;
-                        _selectedDistrictId = null;
-                        _selectedChurchId = null;
-                      });
-                      _loadData();
-                    },
-                    Icons.map,
-                  ),
+            // District pastors: show a fixed district label — no Mission/Region/District dropdowns
+            if (isDistrictPastor) ...[
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Row(
+                  children: [
+                    Icon(Icons.location_city,
+                        size: 18,
+                        color: Theme.of(context).colorScheme.primary),
+                    const SizedBox(width: 8),
+                    Chip(
+                      label: Text(
+                        _districts.isNotEmpty
+                            ? _districts
+                                .firstWhere(
+                                    (d) => d.id == _selectedDistrictId,
+                                    orElse: () => _districts.first)
+                                .name
+                            : (user?.district ?? 'My District'),
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.primary,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      backgroundColor: Theme.of(context)
+                          .colorScheme
+                          .primary
+                          .withValues(alpha: 0.1),
+                      side: BorderSide(
+                          color: Theme.of(context)
+                              .colorScheme
+                              .primary
+                              .withValues(alpha: 0.3)),
+                    ),
+                  ],
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: _buildFilterDropdown(
-                    'District',
-                    _selectedDistrictId,
-                    [
-                      const DropdownMenuItem(
-                          value: null, child: Text('All Districts')),
-                      ..._districts
-                          .where((d) =>
-                              _selectedRegionId == null ||
-                              d.regionId == _selectedRegionId)
-                          .map((d) => DropdownMenuItem(
-                                value: d.id,
-                                child: Text(d.name,
-                                    overflow: TextOverflow.ellipsis),
-                              )),
-                    ],
-                    (value) {
-                      setState(() {
-                        _selectedDistrictId = value;
-                        _selectedChurchId = null;
-                      });
-                      _loadData();
-                    },
-                    Icons.location_city,
+              ),
+            ] else ...[
+              // Mission selector
+              _buildFilterDropdown(
+                'Mission',
+                _selectedMissionId,
+                [
+                  const DropdownMenuItem(
+                      value: null, child: Text('All Missions')),
+                  ..._missions.map((m) => DropdownMenuItem(
+                        value: m.id,
+                        child: Text(m.name, overflow: TextOverflow.ellipsis),
+                      )),
+                ],
+                (value) {
+                  setState(() {
+                    _selectedMissionId = value;
+                    _selectedRegionId = null;
+                    _selectedDistrictId = null;
+                    _selectedChurchId = null;
+                  });
+                  _loadData();
+                },
+                Icons.business,
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: _buildFilterDropdown(
+                      'Region',
+                      _selectedRegionId,
+                      [
+                        const DropdownMenuItem(
+                            value: null, child: Text('All Regions')),
+                        ..._regions
+                            .where((r) =>
+                                _selectedMissionId == null ||
+                                r.missionId == _selectedMissionId)
+                            .map((r) => DropdownMenuItem(
+                                  value: r.id,
+                                  child: Text(r.name,
+                                      overflow: TextOverflow.ellipsis),
+                                )),
+                      ],
+                      (value) {
+                        setState(() {
+                          _selectedRegionId = value;
+                          _selectedDistrictId = null;
+                          _selectedChurchId = null;
+                        });
+                        _loadData();
+                      },
+                      Icons.map,
+                    ),
                   ),
-                ),
-              ],
-            ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: _buildFilterDropdown(
+                      'District',
+                      _selectedDistrictId,
+                      [
+                        const DropdownMenuItem(
+                            value: null, child: Text('All Districts')),
+                        ..._districts
+                            .where((d) =>
+                                _selectedRegionId == null ||
+                                d.regionId == _selectedRegionId)
+                            .map((d) => DropdownMenuItem(
+                                  value: d.id,
+                                  child: Text(d.name,
+                                      overflow: TextOverflow.ellipsis),
+                                )),
+                      ],
+                      (value) {
+                        setState(() {
+                          _selectedDistrictId = value;
+                          _selectedChurchId = null;
+                        });
+                        _loadData();
+                      },
+                      Icons.location_city,
+                    ),
+                  ),
+                ],
+              ),
+            ],
             const SizedBox(height: 12),
+            // Church filter — available for all roles
             _buildFilterDropdown(
               'Church',
               _selectedChurchId,

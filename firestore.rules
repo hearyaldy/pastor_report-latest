@@ -193,6 +193,16 @@ service cloud.firestore {
       return isDistrictPastor() && districtId == userDistrictId();
     }
 
+    // Returns true when a church (by ID) belongs to the current district pastor's district.
+    // Used so district pastors can query financial_reports by churchId even when the
+    // report's districtId field is null (older submissions without districtId set).
+    function isChurchInUserDistrict(churchId) {
+      return isDistrictPastor() &&
+        churchId != null &&
+        exists(/databases/$(database)/documents/churches/$(churchId)) &&
+        get(/databases/$(database)/documents/churches/$(churchId)).data.districtId == userDistrictId();
+    }
+
     function hasNoProtectedUserChanges() {
       return !request.resource.data.diff(resource.data).affectedKeys()
         .hasAny([
@@ -249,17 +259,17 @@ service cloud.firestore {
       allow update: if isOwner(userId) &&
                        hasNoProtectedUserChanges();
 
-      // Users can complete their own onboarding once, selecting a non-privileged role.
-      // This is the only path that allows self-updating userRole.
+      // Users can self-update their role to any non-privileged value, both
+      // during initial onboarding AND when updating their profile later.
+      // The truly dangerous flags (isAdmin, isMissionAdmin, isEditor, isPremium)
+      // remain blocked — only admins can set those via the rule below.
       allow update: if isOwner(userId) &&
-                       resource.data.onboardingCompleted != true &&
-                       request.resource.data.onboardingCompleted == true &&
                        request.resource.data.userRole in [
                          'user', 'churchTreasurer', 'districtPastor',
                          'missionAdmin', 'officer', 'director', 'ministerialSecretary'
                        ] &&
                        !request.resource.data.diff(resource.data).affectedKeys()
-                         .hasAny(['isAdmin', 'isMissionAdmin', 'isEditor', 'isPremium', 'role']);
+                         .hasAny(['isAdmin', 'isMissionAdmin', 'isEditor', 'isPremium']);
 
       // Only admins can update any user's isAdmin field
       allow update: if isAdmin();
@@ -331,8 +341,11 @@ service cloud.firestore {
     // Staff collection (centralized staff directory)
     match /staff/{staffId} {
       // Users can see staff/workers in their own mission. Admins can see all.
+      // District pastors can see staff in their district (query filters by district field).
       allow read: if isAuthenticated() &&
-                    (isAdmin() || isUserMissionValue(resource.data.mission));
+                    (isAdmin() ||
+                     isUserMissionValue(resource.data.mission) ||
+                     (isDistrictPastor() && resource.data.district == userDistrictId()));
 
       // Only administrators can manage staff records.
       allow create: if isAuthenticated() &&
@@ -407,12 +420,18 @@ service cloud.firestore {
 
     // Financial Reports collection
     match /financial_reports/{reportId} {
-      // Allow reads for admins, mission admins, district pastors (their district/mission), church treasurers (their church), or the report submitter
+      // Allow reads for admins, mission admins, district pastors (their district/mission), church treasurers (their church), or the report submitter.
+      // District pastors get two paths:
+      //   1. Report has districtId set correctly (new reports).
+      //   2. Report has districtId null but the church belongs to their district (old reports).
       allow read: if isAuthenticated() &&
                      (isAdmin() ||
                       (isMissionAdmin() && resource.data.missionId == userMissionId()) ||
                       (isMissionPresident() && resource.data.missionId == userMissionId()) ||
-                      (isDistrictPastor() && resource.data.districtId == userDistrictId()) ||
+                      (isDistrictPastor() && (
+                        resource.data.districtId == userDistrictId() ||
+                        isChurchInUserDistrict(resource.data.churchId)
+                      )) ||
                       (isChurchTreasurer() && isUserChurch(resource.data.churchId)) ||
                       resource.data.submittedBy == request.auth.uid);
       // Allow creates for allowed roles within their scope
@@ -440,21 +459,24 @@ service cloud.firestore {
       // List permission - allows querying the collection
       // Regular users can list if they query with userId filter
       // Admins/Mission-level staff can list all without filter
+      // District pastors can list reports for their own district
       allow list: if isAuthenticated() && (
                     resource.data.userId == request.auth.uid ||
                     isAdmin() ||
                     isSuperAdmin() ||
                     (isMissionLevelReporter() && resource.data.missionId == userMissionId()) ||
-                    (isMissionAdmin() && resource.data.missionId == userMissionId())
+                    (isMissionAdmin() && resource.data.missionId == userMissionId()) ||
+                    (isDistrictPastor() && resource.data.districtId == userDistrictId())
                   );
-      
+
       // Get permission - allows reading individual documents
       allow get: if isAuthenticated() && (
                     resource.data.userId == request.auth.uid ||
                     isAdmin() ||
                     isSuperAdmin() ||
                     (isMissionLevelReporter() && resource.data.missionId == userMissionId()) ||
-                    (isMissionAdmin() && resource.data.missionId == userMissionId())
+                    (isMissionAdmin() && resource.data.missionId == userMissionId()) ||
+                    (isDistrictPastor() && resource.data.districtId == userDistrictId())
                   );
 
       // Authenticated users can create their own reports

@@ -29,10 +29,19 @@ class _MainScreenState extends State<MainScreen> {
         user.userRole == UserRole.churchTreasurer;
   }
 
+  // "My Mission" tab — only for mission-level roles
   bool _hasMissionTab(UserModel? user) {
     if (user == null) return true;
-    // Church Treasurers (non-admin) skip My Mission
-    return !(user.userRole == UserRole.churchTreasurer && !user.isAdmin);
+    return user.isAdmin ||
+        user.userRole == UserRole.missionAdmin ||
+        user.userRole == UserRole.ministerialSecretary ||
+        user.userRole == UserRole.officer ||
+        user.userRole == UserRole.director;
+  }
+
+  // "My District" tab — only for district pastors
+  bool _hasDistrictTab(UserModel? user) {
+    return user?.userRole == UserRole.districtPastor;
   }
 
   List<Widget> _buildScreens(AuthProvider authProvider) {
@@ -51,8 +60,8 @@ class _MainScreenState extends State<MainScreen> {
             _buildDebugOverlay(authProvider),
         ],
       ),
-      // 1: My Mission (skipped for non-admin treasurers)
-      if (_hasMissionTab(user))
+      // 1: My Mission (mission-level roles) or My District (district pastors)
+      if (_hasMissionTab(user) || _hasDistrictTab(user))
         Stack(
           children: [
             const MyMissionScreen(),
@@ -142,7 +151,10 @@ class _MainScreenState extends State<MainScreen> {
     if (index >= screens.length) return;
 
     // Profile tab requires login
-    final profileIndex = _hasMissionTab(authProvider.user) ? 2 : 1;
+    final profileIndex =
+        (_hasMissionTab(authProvider.user) || _hasDistrictTab(authProvider.user))
+            ? 2
+            : 1;
     if (index == profileIndex && !authProvider.isAuthenticated) {
       _showLoginPrompt();
       return;
@@ -215,11 +227,18 @@ class _MainScreenState extends State<MainScreen> {
             activeIcon: Icon(Icons.dashboard),
             label: 'Dashboard',
           );
-          const missionItem = BottomNavigationBarItem(
-            icon: Icon(Icons.business_outlined),
-            activeIcon: Icon(Icons.business),
-            label: 'My Mission',
-          );
+          final isDistrictPastor = user?.userRole == UserRole.districtPastor;
+          final missionOrDistrictItem = isDistrictPastor
+              ? const BottomNavigationBarItem(
+                  icon: Icon(Icons.location_city_outlined),
+                  activeIcon: Icon(Icons.location_city),
+                  label: 'My District',
+                )
+              : const BottomNavigationBarItem(
+                  icon: Icon(Icons.business_outlined),
+                  activeIcon: Icon(Icons.business),
+                  label: 'My Mission',
+                );
           const profileItem = BottomNavigationBarItem(
             icon: Icon(Icons.person_outline),
             activeIcon: Icon(Icons.person),
@@ -229,19 +248,26 @@ class _MainScreenState extends State<MainScreen> {
               ? BottomNavigationBarItem(
                   icon: user?.userRole == UserRole.churchTreasurer
                       ? const Icon(Icons.account_balance_wallet_outlined)
-                      : const Icon(Icons.admin_panel_settings_outlined),
+                      : user?.userRole == UserRole.districtPastor
+                          ? const Icon(Icons.description_outlined)
+                          : const Icon(Icons.admin_panel_settings_outlined),
                   activeIcon: user?.userRole == UserRole.churchTreasurer
                       ? const Icon(Icons.account_balance_wallet)
-                      : const Icon(Icons.admin_panel_settings),
+                      : user?.userRole == UserRole.districtPastor
+                          ? const Icon(Icons.description)
+                          : const Icon(Icons.admin_panel_settings),
                   label: user?.userRole == UserRole.churchTreasurer
                       ? 'Treasury'
-                      : 'Admin',
+                      : user?.userRole == UserRole.districtPastor
+                          ? 'Reports'
+                          : 'Admin',
                 )
               : null;
 
           final navItems = [
             dashboardItem,
-            if (_hasMissionTab(user)) missionItem,
+            if (_hasMissionTab(user) || _hasDistrictTab(user))
+              missionOrDistrictItem,
             profileItem,
             if (specialItem != null) specialItem,
           ];
@@ -253,11 +279,15 @@ class _MainScreenState extends State<MainScreen> {
               selectedIcon: Icon(Icons.dashboard),
               label: Text('Dashboard'),
             ),
-            if (_hasMissionTab(user))
-              const NavigationRailDestination(
-                icon: Icon(Icons.business_outlined),
-                selectedIcon: Icon(Icons.business),
-                label: Text('My Mission'),
+            if (_hasMissionTab(user) || _hasDistrictTab(user))
+              NavigationRailDestination(
+                icon: isDistrictPastor
+                    ? const Icon(Icons.location_city_outlined)
+                    : const Icon(Icons.business_outlined),
+                selectedIcon: isDistrictPastor
+                    ? const Icon(Icons.location_city)
+                    : const Icon(Icons.business),
+                label: Text(isDistrictPastor ? 'My District' : 'My Mission'),
               ),
             const NavigationRailDestination(
               icon: Icon(Icons.person_outline),
@@ -268,13 +298,19 @@ class _MainScreenState extends State<MainScreen> {
               NavigationRailDestination(
                 icon: user?.userRole == UserRole.churchTreasurer
                     ? const Icon(Icons.account_balance_wallet_outlined)
-                    : const Icon(Icons.admin_panel_settings_outlined),
+                    : user?.userRole == UserRole.districtPastor
+                        ? const Icon(Icons.description_outlined)
+                        : const Icon(Icons.admin_panel_settings_outlined),
                 selectedIcon: user?.userRole == UserRole.churchTreasurer
                     ? const Icon(Icons.account_balance_wallet)
-                    : const Icon(Icons.admin_panel_settings),
+                    : user?.userRole == UserRole.districtPastor
+                        ? const Icon(Icons.description)
+                        : const Icon(Icons.admin_panel_settings),
                 label: Text(user?.userRole == UserRole.churchTreasurer
                     ? 'Treasury'
-                    : 'Admin'),
+                    : user?.userRole == UserRole.districtPastor
+                        ? 'Reports'
+                        : 'Admin'),
               ),
           ];
 

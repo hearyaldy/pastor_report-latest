@@ -22,6 +22,7 @@ import 'package:pastor_report/models/financial_report_model.dart';
 import 'package:pastor_report/models/borang_b_model.dart';
 import 'package:pastor_report/screens/treasurer/financial_report_form.dart';
 import 'package:pastor_report/screens/admin/financial_reports_screen.dart';
+import 'package:pastor_report/screens/borang_b_screen.dart';
 import 'package:pastor_report/utils/constants.dart';
 import 'package:pastor_report/utils/app_colors.dart' as AppColorUtils;
 
@@ -69,6 +70,16 @@ class _MyMissionScreenState extends State<MyMissionScreen> {
   int _totalLiterature = 0;
   int _totalSabbathServices = 0;
   int _totalBibleStudies = 0;
+  int _totalPrayerMeetings = 0;
+  int _totalEvangelisticMeetings = 0;
+  int _totalWeddings = 0;
+  int _totalFunerals = 0;
+  int _totalDedications = 0;
+  int _totalMembersBeginning = 0;
+  int _totalMembersEnd = 0;
+  int _totalHomeVisitations = 0;
+  int _totalHospitalVisitations = 0;
+  int _totalPrisonVisitations = 0;
 
   // View level controls
   ViewLevel _viewLevel = ViewLevel.mission;
@@ -76,6 +87,12 @@ class _MyMissionScreenState extends State<MyMissionScreen> {
   List<Church> _allChurches = [];
   String? _selectedDistrictId;
   String? _selectedChurchId;
+
+  // YTD toggle
+  bool _isYtdMode = false;
+
+  // Borang B submission status for district pastors
+  BorangBData? _districtPastorBorangB; // null = not checked yet / not submitted
 
   // Mission selector for super admin
   String? _overrideMissionId; // Super admin can override to view other missions
@@ -478,6 +495,26 @@ class _MyMissionScreenState extends State<MyMissionScreen> {
           borangBReports.fold<int>(0, (sum, r) => sum + r.sabbathServices);
       _totalBibleStudies =
           borangBReports.fold<int>(0, (sum, r) => sum + r.bibleStudies);
+      _totalPrayerMeetings =
+          borangBReports.fold<int>(0, (sum, r) => sum + r.prayerMeetings);
+      _totalEvangelisticMeetings =
+          borangBReports.fold<int>(0, (sum, r) => sum + r.evangelisticMeetings);
+      _totalWeddings =
+          borangBReports.fold<int>(0, (sum, r) => sum + r.weddings);
+      _totalFunerals =
+          borangBReports.fold<int>(0, (sum, r) => sum + r.funerals);
+      _totalDedications =
+          borangBReports.fold<int>(0, (sum, r) => sum + r.dedications);
+      _totalMembersBeginning =
+          borangBReports.fold<int>(0, (sum, r) => sum + r.membersBeginning);
+      _totalMembersEnd =
+          borangBReports.fold<int>(0, (sum, r) => sum + r.membersEnd);
+      _totalHomeVisitations =
+          borangBReports.fold<int>(0, (sum, r) => sum + r.homeVisitations);
+      _totalHospitalVisitations =
+          borangBReports.fold<int>(0, (sum, r) => sum + r.hospitalVisitations);
+      _totalPrisonVisitations =
+          borangBReports.fold<int>(0, (sum, r) => sum + r.prisonVisitations);
 
       debugPrint(
           '📊 Borang B Stats - Baptisms: $_totalBaptisms, Professions: $_totalProfessions, Visitations: $_totalVisitations');
@@ -494,6 +531,22 @@ class _MyMissionScreenState extends State<MyMissionScreen> {
       };
       _borangBFinancialData = {'tithe': 0.0, 'offerings': 0.0, 'total': 0.0};
       _totalBorangBReports = 0;
+      _totalBaptisms = 0;
+      _totalProfessions = 0;
+      _totalVisitations = 0;
+      _totalLiterature = 0;
+      _totalSabbathServices = 0;
+      _totalBibleStudies = 0;
+      _totalPrayerMeetings = 0;
+      _totalEvangelisticMeetings = 0;
+      _totalWeddings = 0;
+      _totalFunerals = 0;
+      _totalDedications = 0;
+      _totalMembersBeginning = 0;
+      _totalMembersEnd = 0;
+      _totalHomeVisitations = 0;
+      _totalHospitalVisitations = 0;
+      _totalPrisonVisitations = 0;
       _churchDiscrepancies = [];
     }
   }
@@ -749,12 +802,78 @@ class _MyMissionScreenState extends State<MyMissionScreen> {
     debugPrint('   - Total entries in discrepancy list: ${_churchDiscrepancies.length}');
   }
 
+  /// Effective date range: single month in normal mode, Jan–selectedMonth in YTD mode.
+  DateTime get _periodStart => _isYtdMode
+      ? DateTime(_selectedMonth.year, 1, 1)
+      : DateTime(_selectedMonth.year, _selectedMonth.month, 1);
+  DateTime get _periodEnd => DateTime(
+      _selectedMonth.year, _selectedMonth.month + 1, 0, 23, 59, 59);
+
+  /// Fetch financial reports for the selected district (monthly or YTD).
+  Future<List<FinancialReport>> _getDistrictFinancialReports() async {
+    final user = Provider.of<AuthProvider>(context, listen: false).user;
+
+    final reports = _isYtdMode
+        ? await _financialService.getReportsByDateRange(
+            _periodStart, _periodEnd,
+            districtId: _selectedDistrictId!)
+        : await _financialService.getReportsByMonth(
+            _selectedMonth,
+            districtId: _selectedDistrictId!);
+
+    if (reports.isNotEmpty) return reports;
+
+    if (user?.userRole == UserRole.districtPastor && user?.uid != null) {
+      debugPrint('📋 Financial: districtId query returned 0, trying submittedBy fallback');
+      final fallback = _isYtdMode
+          ? await _financialService.getReportsBySubmitterAndDateRange(
+              user!.uid, _periodStart, _periodEnd)
+          : await _financialService.getReportsBySubmitterAndMonth(
+              user!.uid, _selectedMonth);
+      if (fallback.isNotEmpty) {
+        debugPrint('📋 Financial fallback: found ${fallback.length} reports by submittedBy');
+        return fallback;
+      }
+    }
+    return reports;
+  }
+
+  /// Fetch Borang B reports for the selected district (monthly or YTD).
+  Future<List<BorangBData>> _getDistrictBorangBReports() async {
+    final user = Provider.of<AuthProvider>(context, listen: false).user;
+
+    final reports = _isYtdMode
+        ? await _borangBService.getReportsByDistrictAndDateRange(
+            _selectedDistrictId!, _periodStart, _periodEnd)
+        : await _borangBService.getReportsByDistrictAndMonth(
+            _selectedDistrictId!, _selectedMonth.year, _selectedMonth.month);
+
+    if (reports.isNotEmpty) return reports;
+
+    if (user?.userRole == UserRole.districtPastor) {
+      final fallback = _isYtdMode
+          ? await _borangBService.getReportsByUserAndDateRange(
+              user!.uid, _periodStart, _periodEnd)
+          : (await _borangBService.getReportByUserAndMonth(
+                  user!.uid, _selectedMonth.year, _selectedMonth.month)
+              .then((r) => r != null ? [r] : <BorangBData>[]));
+      if (fallback.isNotEmpty) {
+        debugPrint('📋 Borang B: districtId query returned 0, fell back to userId — found ${fallback.length} reports');
+        return fallback;
+      }
+    }
+    return [];
+  }
+
   Future<void> _loadDistrictLevelData() async {
     if (_selectedDistrictId == null && _allDistricts.isNotEmpty) {
       _selectedDistrictId = _allDistricts.first.id;
     }
 
     if (_selectedDistrictId == null) return;
+
+    // Capture user before any await to avoid BuildContext-across-async-gap.
+    final user = Provider.of<AuthProvider>(context, listen: false).user;
 
     debugPrint('📊 Loading district level data for: $_selectedDistrictId');
 
@@ -767,79 +886,102 @@ class _MyMissionScreenState extends State<MyMissionScreen> {
         churches.fold<int>(0, (sum, c) => sum + (c.memberCount ?? 0));
     _totalStaff = 0; // Districts don't track individual staff
 
-    // Count reported churches from BOTH Treasurer and Borang B reports
-    try {
-      // Get all treasurer reports for this district
-      final treasurerReports = await _financialService.getReportsByMonth(
-        _selectedMonth,
-        districtId: _selectedDistrictId!,
-      );
-
-      // Get all Borang B reports for this district
-      final borangBReports = await _borangBService.getReportsByDistrictAndMonth(
-        _selectedDistrictId!,
-        _selectedMonth.year,
-        _selectedMonth.month,
-      );
-
-      // Count unique churches that have EITHER type of report
-      final Set<String> churchesWithReports = {};
-
-      for (var report in treasurerReports) {
-        if (report.churchId.isNotEmpty) {
-          churchesWithReports.add(report.churchId);
-        }
-      }
-
-      for (var report in borangBReports) {
-        if (report.churchId != null && report.churchId!.isNotEmpty) {
-          churchesWithReports.add(report.churchId!);
-        }
-      }
-
-      _churchesWithReports = churchesWithReports.length;
-      debugPrint('📊 District: Churches with Treasurer reports: ${treasurerReports.where((r) => r.churchId.isNotEmpty).length}');
-      debugPrint('📊 District: Churches with Borang B reports: ${borangBReports.where((r) => r.churchId != null && r.churchId!.isNotEmpty).length}');
-      debugPrint('📊 District: Total unique churches with reports: $_churchesWithReports');
-    } catch (e) {
-      debugPrint('⚠️ Could not count reports: $e');
-      _churchesWithReports = 0;
-    }
-
-    // Load financial data from both Treasurer reports and Borang B reports in parallel
+    // Fetch all reports once (with fallbacks) and reuse for counting + financials
+    final List<FinancialReport> treasurerReports;
+    final List<BorangBData> borangBReports;
     try {
       final results = await Future.wait([
-        _financialService.getDistrictAggregateByMonth(
-          _selectedDistrictId!,
-          _selectedMonth,
-        ),
-        _borangBService.getDistrictFinancialByMonth(
-          _selectedDistrictId!,
-          _selectedMonth.year,
-          _selectedMonth.month,
-        ),
+        _getDistrictFinancialReports(),
+        _getDistrictBorangBReports(),
       ]);
+      treasurerReports = results[0] as List<FinancialReport>;
+      borangBReports = results[1] as List<BorangBData>;
+    } catch (e) {
+      debugPrint('⚠️ Could not load district reports: $e');
+      return;
+    }
 
-      _financialData = results[0];
-      _borangBFinancialData = results[1];
+    // Count reported churches from BOTH Treasurer and Borang B reports
+    final Set<String> churchesWithReports = {};
+    for (var report in treasurerReports) {
+      if (report.churchId.isNotEmpty) churchesWithReports.add(report.churchId);
+    }
+    for (var report in borangBReports) {
+      if (report.churchId != null && report.churchId!.isNotEmpty) {
+        churchesWithReports.add(report.churchId!);
+      }
+    }
+    _churchesWithReports = churchesWithReports.length;
+    debugPrint('📊 District: Treasurer reports: ${treasurerReports.length}, Borang B: ${borangBReports.length}, Unique churches: $_churchesWithReports');
+
+    // Aggregate financial data from fetched reports
+    try {
+      final borangBTithe = borangBReports.fold<double>(0.0, (s, r) => s + r.tithe);
+      final borangBOfferings = borangBReports.fold<double>(0.0, (s, r) => s + r.offerings);
+      _borangBFinancialData = {
+        'tithe': borangBTithe,
+        'offerings': borangBOfferings,
+        'total': borangBTithe + borangBOfferings,
+      };
+      _totalBorangBReports = borangBReports.length;
+
+      // Aggregate Borang B ministry statistics for the district
+      _totalBaptisms = borangBReports.fold<int>(0, (s, r) => s + r.baptisms);
+      _totalProfessions = borangBReports.fold<int>(0, (s, r) => s + r.professionOfFaith);
+      _totalVisitations = borangBReports.fold<int>(0, (s, r) => s + r.totalVisitations);
+      _totalLiterature = borangBReports.fold<int>(0, (s, r) => s + r.totalLiterature);
+      _totalSabbathServices = borangBReports.fold<int>(0, (s, r) => s + r.sabbathServices);
+      _totalBibleStudies = borangBReports.fold<int>(0, (s, r) => s + r.bibleStudies);
+      _totalPrayerMeetings = borangBReports.fold<int>(0, (s, r) => s + r.prayerMeetings);
+      _totalEvangelisticMeetings = borangBReports.fold<int>(0, (s, r) => s + r.evangelisticMeetings);
+      _totalWeddings = borangBReports.fold<int>(0, (s, r) => s + r.weddings);
+      _totalFunerals = borangBReports.fold<int>(0, (s, r) => s + r.funerals);
+      _totalDedications = borangBReports.fold<int>(0, (s, r) => s + r.dedications);
+      // Membership: in YTD mode use first/last report values, not a sum across months.
+      if (_isYtdMode && borangBReports.length > 1) {
+        _totalMembersBeginning = borangBReports.first.membersBeginning;
+        _totalMembersEnd = borangBReports.last.membersEnd;
+      } else {
+        _totalMembersBeginning = borangBReports.fold<int>(0, (s, r) => s + r.membersBeginning);
+        _totalMembersEnd = borangBReports.fold<int>(0, (s, r) => s + r.membersEnd);
+      }
+      _totalHomeVisitations = borangBReports.fold<int>(0, (s, r) => s + r.homeVisitations);
+      _totalHospitalVisitations = borangBReports.fold<int>(0, (s, r) => s + r.hospitalVisitations);
+      _totalPrisonVisitations = borangBReports.fold<int>(0, (s, r) => s + r.prisonVisitations);
+
+      // Track the selected month's own Borang B status for the status card.
+      if (user?.userRole == UserRole.districtPastor) {
+        _districtPastorBorangB = borangBReports.cast<BorangBData?>().firstWhere(
+          (r) =>
+              r!.month.year == _selectedMonth.year &&
+              r.month.month == _selectedMonth.month,
+          orElse: () => null,
+        );
+      }
+
+      // Aggregate treasurer financial data in-memory from the already-fetched list
+      double trTithe = 0, trOfferings = 0, trSpecial = 0;
+      for (final r in treasurerReports) {
+        trTithe += r.tithe;
+        trOfferings += r.offerings;
+        trSpecial += r.specialOfferings;
+      }
+      _financialData = {
+        'tithe': trTithe,
+        'offerings': trOfferings,
+        'specialOfferings': trSpecial,
+        'total': trTithe + trOfferings + trSpecial,
+      };
 
       debugPrint('✅ DISTRICT Level - Treasurer Financial data loaded:');
       debugPrint('   Tithe: RM ${(_financialData['tithe'] ?? 0.0).toStringAsFixed(2)}');
       debugPrint('   Offerings: RM ${(_financialData['offerings'] ?? 0.0).toStringAsFixed(2)}');
       debugPrint('   Special Offerings: RM ${(_financialData['specialOfferings'] ?? 0.0).toStringAsFixed(2)}');
       debugPrint('   Total: RM ${(_financialData['total'] ?? 0.0).toStringAsFixed(2)}');
-      debugPrint('✅ DISTRICT Level - Borang B Financial data loaded:');
-      debugPrint('   Tithe: RM ${(_borangBFinancialData['tithe'] ?? 0.0).toStringAsFixed(2)}');
-      debugPrint('   Offerings: RM ${(_borangBFinancialData['offerings'] ?? 0.0).toStringAsFixed(2)}');
-      debugPrint('   Total: RM ${(_borangBFinancialData['total'] ?? 0.0).toStringAsFixed(2)}');
-
-      // Get Borang B report count for this district
-      final reports = await _borangBService.getReportsByDistrictAndMonth(
-        _selectedDistrictId!,
-        _selectedMonth.year,
-        _selectedMonth.month,
-      );
-      _totalBorangBReports = reports.length;
+      debugPrint('✅ DISTRICT Level - Borang B Financial data loaded (${borangBReports.length} reports):');
+      debugPrint('   Tithe: RM ${borangBTithe.toStringAsFixed(2)}');
+      debugPrint('   Offerings: RM ${borangBOfferings.toStringAsFixed(2)}');
+      debugPrint('   Total: RM ${(borangBTithe + borangBOfferings).toStringAsFixed(2)}');
     } catch (e) {
       _financialData = {
         'tithe': 0.0,
@@ -849,6 +991,22 @@ class _MyMissionScreenState extends State<MyMissionScreen> {
       };
       _borangBFinancialData = {'tithe': 0.0, 'offerings': 0.0, 'total': 0.0};
       _totalBorangBReports = 0;
+      _totalBaptisms = 0;
+      _totalProfessions = 0;
+      _totalVisitations = 0;
+      _totalLiterature = 0;
+      _totalSabbathServices = 0;
+      _totalBibleStudies = 0;
+      _totalPrayerMeetings = 0;
+      _totalEvangelisticMeetings = 0;
+      _totalWeddings = 0;
+      _totalFunerals = 0;
+      _totalDedications = 0;
+      _totalMembersBeginning = 0;
+      _totalMembersEnd = 0;
+      _totalHomeVisitations = 0;
+      _totalHospitalVisitations = 0;
+      _totalPrisonVisitations = 0;
     }
   }
 
@@ -1029,10 +1187,20 @@ class _MyMissionScreenState extends State<MyMissionScreen> {
             SliverToBoxAdapter(
               child: Column(
                 children: [
-                  _buildFinancialSummary(),
-                  if (_canViewBorangBComparison(user))
+                  if (user.userRole == UserRole.districtPastor &&
+                      _viewLevel == ViewLevel.district)
+                    _buildBorangBStatusCard(),
+                  if (_canViewBorangBComparison(user) &&
+                      user.userRole == UserRole.districtPastor) ...[
+                    _buildBorangBStats(),
                     _buildFinancialComparison(),
-                  if (_canViewBorangBComparison(user)) _buildBorangBStats(),
+                    _buildFinancialSummary(),
+                  ] else ...[
+                    _buildFinancialSummary(),
+                    if (_canViewBorangBComparison(user))
+                      _buildFinancialComparison(),
+                    if (_canViewBorangBComparison(user)) _buildBorangBStats(),
+                  ],
                   _buildOrganizationalStats(),
                   _buildReportingStatus(),
                   const SizedBox(height: 80),
@@ -1170,8 +1338,10 @@ class _MyMissionScreenState extends State<MyMissionScreen> {
                       CircleAvatar(
                         radius: 32,
                         backgroundColor: Colors.white.withValues(alpha: 0.2),
-                        child: const Icon(
-                          Icons.business,
+                        child: Icon(
+                          user.userRole == UserRole.districtPastor
+                              ? Icons.location_city
+                              : Icons.business,
                           size: 36,
                           color: Colors.white,
                         ),
@@ -1182,7 +1352,9 @@ class _MyMissionScreenState extends State<MyMissionScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Mission Overview',
+                              user.userRole == UserRole.districtPastor
+                                  ? 'District Overview'
+                                  : 'Mission Overview',
                               style: TextStyle(
                                 fontSize: 14,
                                 color: Colors.white.withValues(alpha: 0.9),
@@ -1190,7 +1362,11 @@ class _MyMissionScreenState extends State<MyMissionScreen> {
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              _getMissionNameFromId(user.mission),
+                              user.userRole == UserRole.districtPastor
+                                  ? (_allDistricts.isNotEmpty
+                                      ? _allDistricts.first.name
+                                      : (user.district ?? 'My District'))
+                                  : _getMissionNameFromId(user.mission),
                               style: const TextStyle(
                                 fontSize: 22,
                                 fontWeight: FontWeight.bold,
@@ -1452,6 +1628,32 @@ class _MyMissionScreenState extends State<MyMissionScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             if (_viewLevel == ViewLevel.district) ...[
+              // District pastors have a fixed district — show a label chip instead
+              // of a disabled dropdown that clutters the UI.
+              if (user?.userRole == UserRole.districtPastor) ...[
+                Row(
+                  children: [
+                    Icon(Icons.location_city,
+                        size: 18, color: AppColors.primaryLight),
+                    const SizedBox(width: 8),
+                    Chip(
+                      label: Text(
+                        _allDistricts.isNotEmpty
+                            ? '${_allDistricts.first.name} (${_allDistricts.first.code})'
+                            : (user?.district ?? 'My District'),
+                        style: TextStyle(
+                          color: AppColors.primaryLight,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      backgroundColor:
+                          AppColors.primaryLight.withValues(alpha: 0.1),
+                      side: BorderSide(
+                          color: AppColors.primaryLight.withValues(alpha: 0.3)),
+                    ),
+                  ],
+                ),
+              ] else ...[
               Text(
                 'Select District',
                 style: TextStyle(
@@ -1556,6 +1758,7 @@ class _MyMissionScreenState extends State<MyMissionScreen> {
                   ),
                 ],
               ),
+            ], // end else (non-district-pastor dropdown)
             ],
             if (_viewLevel == ViewLevel.church) ...[
               Text(
@@ -1646,6 +1849,10 @@ class _MyMissionScreenState extends State<MyMissionScreen> {
   }
 
   Widget _buildMonthSelectorSliver() {
+    final authProvider = Provider.of<AuthProvider>(context, listen: false);
+    final user = authProvider.user;
+    final isDistrictPastor = user?.userRole == UserRole.districtPastor;
+
     return SliverToBoxAdapter(
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
@@ -1659,45 +1866,82 @@ class _MyMissionScreenState extends State<MyMissionScreen> {
             ),
           ],
         ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        child: Column(
           children: [
-            IconButton.filled(
-              icon: const Icon(Icons.chevron_left, size: 20),
-              onPressed: () => _changeMonth(-1),
-              style: IconButton.styleFrom(
-                backgroundColor: AppColors.primaryLight.withValues(alpha: 0.1),
-                foregroundColor: AppColors.primaryLight,
-              ),
-            ),
-            Column(
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  DateFormat('MMMM yyyy').format(_selectedMonth),
-                  style: TextStyle(
-                    color: Theme.of(context).colorScheme.primary,
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
+                IconButton.filled(
+                  icon: const Icon(Icons.chevron_left, size: 20),
+                  onPressed: () => _changeMonth(-1),
+                  style: IconButton.styleFrom(
+                    backgroundColor:
+                        AppColors.primaryLight.withValues(alpha: 0.1),
+                    foregroundColor: AppColors.primaryLight,
                   ),
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  'Reporting Period',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: Theme.of(context).textTheme.bodySmall?.color,
+                Column(
+                  children: [
+                    Text(
+                      _isYtdMode
+                          ? 'Jan – ${DateFormat('MMM yyyy').format(_selectedMonth)}'
+                          : DateFormat('MMMM yyyy').format(_selectedMonth),
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.primary,
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      _isYtdMode ? 'Year to Date' : 'Reporting Period',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: Theme.of(context).textTheme.bodySmall?.color,
+                      ),
+                    ),
+                  ],
+                ),
+                IconButton.filled(
+                  icon: const Icon(Icons.chevron_right, size: 20),
+                  onPressed: () => _changeMonth(1),
+                  style: IconButton.styleFrom(
+                    backgroundColor:
+                        AppColors.primaryLight.withValues(alpha: 0.1),
+                    foregroundColor: AppColors.primaryLight,
                   ),
                 ),
               ],
             ),
-            IconButton.filled(
-              icon: const Icon(Icons.chevron_right, size: 20),
-              onPressed: () => _changeMonth(1),
-              style: IconButton.styleFrom(
-                backgroundColor: AppColors.primaryLight.withValues(alpha: 0.1),
-                foregroundColor: AppColors.primaryLight,
+            // YTD toggle — only relevant for district pastors in district view
+            if (isDistrictPastor && _viewLevel == ViewLevel.district) ...[
+              const SizedBox(height: 8),
+              SegmentedButton<bool>(
+                segments: const [
+                  ButtonSegment<bool>(
+                    value: false,
+                    label: Text('Monthly'),
+                    icon: Icon(Icons.calendar_today, size: 16),
+                  ),
+                  ButtonSegment<bool>(
+                    value: true,
+                    label: Text('Year to Date'),
+                    icon: Icon(Icons.bar_chart, size: 16),
+                  ),
+                ],
+                selected: {_isYtdMode},
+                onSelectionChanged: (Set<bool> val) {
+                  setState(() {
+                    _isYtdMode = val.first;
+                    _dataLoaded = false;
+                  });
+                  _loadMissionData();
+                },
+                style: ButtonStyle(
+                  visualDensity: VisualDensity.compact,
+                ),
               ),
-            ),
+            ],
           ],
         ),
       ),
@@ -2457,6 +2701,91 @@ class _MyMissionScreenState extends State<MyMissionScreen> {
     );
   }
 
+  Widget _buildBorangBStatusCard() {
+    final submitted = _districtPastorBorangB != null;
+    final monthLabel = DateFormat('MMMM yyyy').format(_selectedMonth);
+    final color = submitted ? Colors.green : Colors.amber.shade700;
+    final bgColor = submitted
+        ? Colors.green.withValues(alpha: 0.08)
+        : Colors.amber.withValues(alpha: 0.08);
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: bgColor,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: color.withValues(alpha: 0.4)),
+        ),
+        child: Row(
+          children: [
+            Icon(
+              submitted ? Icons.check_circle : Icons.warning_amber_rounded,
+              color: color,
+              size: 28,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    submitted
+                        ? 'Borang B Submitted'
+                        : 'Borang B Not Submitted',
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 15,
+                      color: color,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    submitted
+                        ? 'Report for $monthLabel is complete.'
+                        : 'No report submitted for $monthLabel yet.',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: Theme.of(context).textTheme.bodySmall?.color,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            ElevatedButton(
+              onPressed: () async {
+                await Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const BorangBScreen()),
+                );
+                // Refresh after returning in case they submitted
+                if (mounted) {
+                  setState(() => _dataLoaded = false);
+                  _loadMissionData();
+                }
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: color,
+                foregroundColor: Colors.white,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8)),
+              ),
+              child: Text(
+                submitted ? 'View' : 'Submit',
+                style: const TextStyle(
+                    fontSize: 13, fontWeight: FontWeight.w600),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildBorangBStats() {
     return Padding(
       padding: const EdgeInsets.all(16),
@@ -2550,6 +2879,76 @@ class _MyMissionScreenState extends State<MyMissionScreen> {
           ),
           const SizedBox(height: 16),
 
+          // Membership Movement
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Theme.of(context).cardColor,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                  color: Colors.indigo.withValues(alpha: 0.3)),
+              boxShadow: [
+                BoxShadow(
+                  color: Theme.of(context).shadowColor.withValues(alpha: 0.06),
+                  blurRadius: 8,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(Icons.groups, color: Colors.indigo, size: 20),
+                    const SizedBox(width: 8),
+                    const Text(
+                      'Membership Movement',
+                      style: TextStyle(
+                          fontSize: 15, fontWeight: FontWeight.bold),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _buildMiniStatCard(
+                        'Beginning',
+                        _totalMembersBeginning,
+                        Icons.person_outline,
+                        Colors.indigo,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _buildMiniStatCard(
+                        'End of Month',
+                        _totalMembersEnd,
+                        Icons.person,
+                        Colors.indigo,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _buildMiniStatCard(
+                        'Net Change',
+                        _totalMembersEnd - _totalMembersBeginning,
+                        (_totalMembersEnd - _totalMembersBeginning) >= 0
+                            ? Icons.trending_up
+                            : Icons.trending_down,
+                        (_totalMembersEnd - _totalMembersBeginning) >= 0
+                            ? Colors.green
+                            : Colors.red,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+
           // Ministry Activities Grid
           Row(
             children: [
@@ -2577,13 +2976,57 @@ class _MyMissionScreenState extends State<MyMissionScreen> {
             children: [
               Expanded(
                 child: _buildMiniStatCard(
-                  'Visitations',
-                  _totalVisitations,
+                  'Prayer Meetings',
+                  _totalPrayerMeetings,
+                  Icons.volunteer_activism,
+                  Colors.pink,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: _buildMiniStatCard(
+                  'Evangelistic Mtgs',
+                  _totalEvangelisticMeetings,
+                  Icons.record_voice_over,
+                  Colors.deepOrange,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: _buildMiniStatCard(
+                  'Home Visits',
+                  _totalHomeVisitations,
                   Icons.home,
                   Colors.purple,
                 ),
               ),
               const SizedBox(width: 12),
+              Expanded(
+                child: _buildMiniStatCard(
+                  'Hospital Visits',
+                  _totalHospitalVisitations,
+                  Icons.local_hospital,
+                  Colors.purple,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: _buildMiniStatCard(
+                  'Prison Visits',
+                  _totalPrisonVisitations,
+                  Icons.gavel,
+                  Colors.purple,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
               Expanded(
                 child: _buildMiniStatCard(
                   'Literature',
@@ -2593,6 +3036,72 @@ class _MyMissionScreenState extends State<MyMissionScreen> {
                 ),
               ),
             ],
+          ),
+          const SizedBox(height: 16),
+
+          // Special Events
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Theme.of(context).cardColor,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                  color: Colors.amber.withValues(alpha: 0.3)),
+              boxShadow: [
+                BoxShadow(
+                  color: Theme.of(context).shadowColor.withValues(alpha: 0.06),
+                  blurRadius: 8,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(Icons.celebration, color: Colors.amber.shade700, size: 20),
+                    const SizedBox(width: 8),
+                    const Text(
+                      'Special Events',
+                      style: TextStyle(
+                          fontSize: 15, fontWeight: FontWeight.bold),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _buildMiniStatCard(
+                        'Weddings',
+                        _totalWeddings,
+                        Icons.favorite,
+                        Colors.red,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _buildMiniStatCard(
+                        'Funerals',
+                        _totalFunerals,
+                        Icons.local_florist,
+                        Colors.grey,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _buildMiniStatCard(
+                        'Dedications',
+                        _totalDedications,
+                        Icons.child_care,
+                        Colors.amber.shade700,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
         ],
       ),
@@ -2852,22 +3361,11 @@ class _MyMissionScreenState extends State<MyMissionScreen> {
   // Only mission admin, director, officer, ministerial secretary, and super admin
   // District pastors cannot see this feature
   bool _canViewBorangBComparison(UserModel user) {
-    // Super admin can view everything
-    if (user.isSuperAdmin) {
-      return true;
-    }
-
-    // Mission admins can view
-    if (user.canManageMissions()) {
-      return true;
-    }
-
-    // Directors, Officers, and Ministerial Secretary can view
-    if (user.isDirector || user.isOfficer || user.isMinisterialSecretary) {
-      return true;
-    }
-
-    // District pastors and regular users cannot view
+    if (user.isSuperAdmin) return true;
+    if (user.canManageMissions()) return true;
+    if (user.isDirector || user.isOfficer || user.isMinisterialSecretary) return true;
+    // District pastors can see the Borang B comparison for their district
+    if (user.userRole == UserRole.districtPastor) return true;
     return false;
   }
 

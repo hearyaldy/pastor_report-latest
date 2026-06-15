@@ -271,13 +271,18 @@ class _ChurchManagementScreenState extends State<ChurchManagementScreen> {
           ],
         ),
       )),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _showAddEditDialog(null),
-        backgroundColor: AppColors.primaryLight,
-        foregroundColor: Colors.white,
-        icon: const Icon(Icons.add),
-        label: const Text('Add Church'),
-      ),
+      floatingActionButton: Provider.of<AuthProvider>(context, listen: false)
+                  .user
+                  ?.userRole !=
+              UserRole.districtPastor
+          ? FloatingActionButton.extended(
+              onPressed: () => _showAddEditDialog(null),
+              backgroundColor: AppColors.primaryLight,
+              foregroundColor: Colors.white,
+              icon: const Icon(Icons.add),
+              label: const Text('Add Church'),
+            )
+          : null,
     );
   }
 

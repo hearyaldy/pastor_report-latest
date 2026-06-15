@@ -231,7 +231,9 @@ class _ImprovedAdminDashboardState extends State<ImprovedAdminDashboard> {
           ),
         ),
       ),
-      floatingActionButton: _buildQuickActionFAB(),
+      floatingActionButton: user?.userRole == UserRole.districtPastor
+          ? null
+          : _buildQuickActionFAB(),
     );
   }
 

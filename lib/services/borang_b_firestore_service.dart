@@ -306,6 +306,54 @@ class BorangBFirestoreService {
     }
   }
 
+  /// Get all reports for a district within a date range (YTD support)
+  Future<List<BorangBData>> getReportsByDistrictAndDateRange(
+    String districtId,
+    DateTime start,
+    DateTime end,
+  ) async {
+    try {
+      final querySnapshot = await _firestore
+          .collection(_collection)
+          .where('districtId', isEqualTo: districtId)
+          .where('month', isGreaterThanOrEqualTo: start.toIso8601String())
+          .where('month', isLessThan: end.toIso8601String())
+          .orderBy('month', descending: true)
+          .get();
+      final reports = querySnapshot.docs
+          .map((doc) => BorangBData.fromJson(doc.data()))
+          .toList();
+      reports.sort((a, b) => a.month.compareTo(b.month));
+      return reports;
+    } catch (e) {
+      debugPrint('❌ Error getting Borang B by district and date range: $e');
+      return [];
+    }
+  }
+
+  /// Get all reports for a user within a date range (YTD fallback)
+  Future<List<BorangBData>> getReportsByUserAndDateRange(
+    String userId,
+    DateTime start,
+    DateTime end,
+  ) async {
+    try {
+      final querySnapshot = await _firestore
+          .collection(_collection)
+          .where('userId', isEqualTo: userId)
+          .where('month', isGreaterThanOrEqualTo: start.toIso8601String())
+          .where('month', isLessThan: end.toIso8601String())
+          .orderBy('month', descending: false)
+          .get();
+      return querySnapshot.docs
+          .map((doc) => BorangBData.fromJson(doc.data()))
+          .toList();
+    } catch (e) {
+      debugPrint('❌ Error getting Borang B by user and date range: $e');
+      return [];
+    }
+  }
+
   /// Get aggregate financial data for a district and month
   Future<Map<String, double>> getDistrictFinancialByMonth(
     String districtId,

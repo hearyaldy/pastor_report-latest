@@ -167,7 +167,8 @@ class _DistrictManagementScreenState extends State<DistrictManagementScreen> {
           ],
         ),
       )),
-      floatingActionButton: _effectiveMissionId != null
+      floatingActionButton: _effectiveMissionId != null &&
+              _currentUser?.userRole != UserRole.districtPastor
           ? FloatingActionButton.extended(
               onPressed: () => _showAddDistrictDialog(),
               backgroundColor: colorScheme.primary,

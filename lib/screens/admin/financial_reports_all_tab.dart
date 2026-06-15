@@ -37,6 +37,7 @@ class _FinancialReportsAllTabState extends State<FinancialReportsAllTab> {
   List<Mission> _missions = [];
 
   String? _selectedMissionId;
+  String? _selectedDistrictId; // used for district pastor scope
   String _sortColumn = 'submittedAt';
   bool _sortAscending = false;
   bool _isLoading = true;
@@ -73,8 +74,12 @@ class _FinancialReportsAllTabState extends State<FinancialReportsAllTab> {
       _missions = await _missionService.getAllMissions();
       debugPrint('   Loaded ${_missions.length} missions');
 
-      // Set mission filter based on user role
-      if (user != null && user.userRole != UserRole.superAdmin) {
+      // Set scope filter based on user role
+      if (user?.userRole == UserRole.districtPastor) {
+        // District pastors: scope to their district (missionId query is blocked by rules)
+        _selectedDistrictId = user?.district;
+        debugPrint('   User role: districtPastor, filtering by district: ${user?.district}');
+      } else if (user != null && user.userRole != UserRole.superAdmin) {
         // Non-superAdmin users: filter by their mission only
         _selectedMissionId = user.mission;
         debugPrint(
@@ -103,9 +108,12 @@ class _FinancialReportsAllTabState extends State<FinancialReportsAllTab> {
     try {
       debugPrint('📊 Loading all financial reports...');
 
-      // Load ALL reports directly from Firestore (including mock data)
+      // Load ALL reports directly from Firestore.
+      // District pastors must query by districtId — a missionId-scoped query
+      // violates their Firestore security rule (which checks districtId only).
       _allReports = await _reportService.getAllReports(
-        missionId: _selectedMissionId,
+        missionId: _selectedDistrictId == null ? _selectedMissionId : null,
+        districtId: _selectedDistrictId,
       );
 
       debugPrint(
