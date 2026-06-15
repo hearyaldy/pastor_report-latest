@@ -79,6 +79,7 @@ service cloud.firestore {
       return isAuthenticated() &&
              (currentUserData().role == 'District Pastor' ||
               currentUserData().roleTitle == 'District Pastor' ||
+              currentUserData().roleTitle == 'Pastor' ||
               currentUserData().userRole == 'districtPastor');
     }
 
@@ -156,6 +157,14 @@ service cloud.firestore {
       return request.auth.uid == report.submittedBy && (
         isChurchTreasurer() ||
         (isDistrictPastor() && report.districtId == userDistrictId()) ||
+        // Fallback: user whose district field is set and matches the report district.
+        // Covers accounts whose onboarding write was blocked and role fields are still
+        // at their registration defaults.
+        (currentUserData().district != null &&
+         currentUserData().district == report.districtId) ||
+        // Fallback: treasurer whose churchId field matches the report church.
+        (currentUserData().churchId != null &&
+         currentUserData().churchId == report.churchId) ||
         canWriteFinancialReport(report)
       );
     }

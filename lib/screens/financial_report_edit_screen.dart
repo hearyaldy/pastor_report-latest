@@ -240,6 +240,16 @@ class _FinancialReportEditScreenState extends State<FinancialReportEditScreen> {
       if (widget.report.id.isEmpty) {
         // New report - use create
         debugPrint('📝 Creating new report...');
+        debugPrint('   submittedBy  : ${updatedReport.submittedBy}');
+        debugPrint('   auth uid     : ${currentUser?.uid}');
+        debugPrint('   churchId     : ${updatedReport.churchId}');
+        debugPrint('   districtId   : ${updatedReport.districtId}');
+        debugPrint('   missionId    : ${updatedReport.missionId}');
+        debugPrint('   user.userRole: ${currentUser?.userRole}');
+        debugPrint('   user.roleTitle: ${currentUser?.roleTitle}');
+        debugPrint('   user.district: ${currentUser?.district}');
+        debugPrint('   user.mission : ${currentUser?.mission}');
+        debugPrint('   districtMatch: ${updatedReport.districtId == currentUser?.district}');
         await FinancialReportService().createReport(updatedReport);
         debugPrint('✅ Report created successfully');
       } else {
