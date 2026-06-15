@@ -1365,6 +1365,16 @@ class _ComprehensiveOnboardingScreenState
                   ),
                 ),
                 DropdownMenuItem(
+                  value: UserRole.missionAdmin,
+                  child: Row(
+                    children: [
+                      Icon(Icons.admin_panel_settings, size: 20),
+                      SizedBox(width: 12),
+                      Text('Mission Admin', style: TextStyle(fontSize: 15)),
+                    ],
+                  ),
+                ),
+                DropdownMenuItem(
                   value: UserRole.officer,
                   child: Row(
                     children: [

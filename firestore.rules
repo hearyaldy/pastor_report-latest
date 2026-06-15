@@ -247,7 +247,7 @@ service cloud.firestore {
                        request.resource.data.onboardingCompleted == true &&
                        request.resource.data.userRole in [
                          'user', 'churchTreasurer', 'districtPastor',
-                         'officer', 'director', 'ministerialSecretary'
+                         'missionAdmin', 'officer', 'director', 'ministerialSecretary'
                        ] &&
                        !request.resource.data.diff(resource.data).affectedKeys()
                          .hasAny(['isAdmin', 'isMissionAdmin', 'isEditor', 'isPremium', 'role']);
