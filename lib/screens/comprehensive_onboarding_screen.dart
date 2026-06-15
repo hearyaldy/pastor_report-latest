@@ -47,7 +47,7 @@ class _ComprehensiveOnboardingScreenState
   String? _selectedDistrictId;
   String? _selectedChurchId;
   final List<String> _selectedChurchIds = []; // Allow multiple church selection
-  UserRole _selectedRole = UserRole.user;
+  UserRole _selectedRole = UserRole.districtPastor;
 
   bool _isLoadingRegions = false;
   bool _isLoadingDistricts = false;
@@ -1345,12 +1345,12 @@ class _ComprehensiveOnboardingScreenState
               icon: const Icon(Icons.arrow_drop_down),
               items: const [
                 DropdownMenuItem(
-                  value: UserRole.user,
+                  value: UserRole.districtPastor,
                   child: Row(
                     children: [
-                      Icon(Icons.person_outline, size: 20),
+                      Icon(Icons.location_city, size: 20),
                       SizedBox(width: 12),
-                      Text('Pastor', style: TextStyle(fontSize: 15)),
+                      Text('District Pastor', style: TextStyle(fontSize: 15)),
                     ],
                   ),
                 ),
@@ -1361,16 +1361,6 @@ class _ComprehensiveOnboardingScreenState
                       Icon(Icons.account_balance_wallet, size: 20),
                       SizedBox(width: 12),
                       Text('Church Treasurer', style: TextStyle(fontSize: 15)),
-                    ],
-                  ),
-                ),
-                DropdownMenuItem(
-                  value: UserRole.districtPastor,
-                  child: Row(
-                    children: [
-                      Icon(Icons.location_city, size: 20),
-                      SizedBox(width: 12),
-                      Text('District Pastor', style: TextStyle(fontSize: 15)),
                     ],
                   ),
                 ),
@@ -1408,7 +1398,7 @@ class _ComprehensiveOnboardingScreenState
               ],
               onChanged: (value) {
                 setState(() {
-                  _selectedRole = value ?? UserRole.user;
+                  _selectedRole = value ?? UserRole.districtPastor;
                 });
               },
             ),

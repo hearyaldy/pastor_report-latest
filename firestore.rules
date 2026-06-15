@@ -240,6 +240,18 @@ service cloud.firestore {
       allow update: if isOwner(userId) &&
                        hasNoProtectedUserChanges();
 
+      // Users can complete their own onboarding once, selecting a non-privileged role.
+      // This is the only path that allows self-updating userRole.
+      allow update: if isOwner(userId) &&
+                       resource.data.onboardingCompleted != true &&
+                       request.resource.data.onboardingCompleted == true &&
+                       request.resource.data.userRole in [
+                         'user', 'churchTreasurer', 'districtPastor',
+                         'officer', 'director', 'ministerialSecretary'
+                       ] &&
+                       !request.resource.data.diff(resource.data).affectedKeys()
+                         .hasAny(['isAdmin', 'isMissionAdmin', 'isEditor', 'isPremium', 'role']);
+
       // Only admins can update any user's isAdmin field
       allow update: if isAdmin();
 
