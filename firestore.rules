@@ -154,7 +154,7 @@ service cloud.firestore {
 
     function canSubmitOwnFinancialReport(report) {
       return request.auth.uid == report.submittedBy &&
-        (isChurchTreasurer() || isDistrictPastor() || canWriteFinancialReport(report));
+        canWriteFinancialReport(report);
     }
 
     function isMissionLevelReporter() {
