@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
@@ -48,6 +49,7 @@ class _MyMissionScreenState extends State<MyMissionScreen> {
   bool _dataLoaded = false;
   Map<String, double> _financialData = {};
   Map<String, double> _borangBFinancialData = {};
+  Map<String, double> _ytdFinancialData = {};
   int _totalBorangBReports = 0;
   int _totalDistricts = 0;
   int _totalChurches = 0;
@@ -88,14 +90,17 @@ class _MyMissionScreenState extends State<MyMissionScreen> {
   String? _selectedDistrictId;
   String? _selectedChurchId;
 
-  // YTD toggle
-  bool _isYtdMode = false;
-
   // Borang B submission status for district pastors
   BorangBData? _districtPastorBorangB; // null = not checked yet / not submitted
 
   // Mission selector for super admin
   String? _overrideMissionId; // Super admin can override to view other missions
+
+  // Realtime stream subscriptions
+  StreamSubscription<List<FinancialReport>>? _financialSub;
+  StreamSubscription<List<BorangBData>>? _borangBSub;
+  List<FinancialReport> _cachedFinancialReports = [];
+  List<BorangBData> _cachedBorangBReports = [];
 
   // Helper method to convert mission ID to name using MissionService
   String _getMissionNameFromId(String? missionId) {
@@ -105,13 +110,20 @@ class _MyMissionScreenState extends State<MyMissionScreen> {
   // Method to reload data when mission changes
   Future<void> _reloadMissionData() async {
     debugPrint('🔄 Reloading mission data - resetting flags');
+    _financialSub?.cancel();
+    _borangBSub?.cancel();
+    _financialSub = null;
+    _borangBSub = null;
     setState(() {
       _dataLoaded = false;
       _isLoading = false;
-      // Clear existing data
       _allDistricts = [];
       _allChurches = [];
       _financialData = {};
+      _ytdFinancialData = {};
+      _borangBFinancialData = {};
+      _cachedFinancialReports = [];
+      _cachedBorangBReports = [];
       _totalDistricts = 0;
       _totalChurches = 0;
       _totalStaff = 0;
@@ -146,6 +158,12 @@ class _MyMissionScreenState extends State<MyMissionScreen> {
             await _loadChurchLevelData();
             break;
         }
+        // Resubscribe streams for the new view/selection
+        if (mounted && user != null) {
+          _cachedFinancialReports = [];
+          _cachedBorangBReports = [];
+          _subscribeToStreams(activeMissionId, user);
+        }
       }
     } catch (e) {
       debugPrint('❌ Error refreshing view data: $e');
@@ -160,6 +178,186 @@ class _MyMissionScreenState extends State<MyMissionScreen> {
   void initState() {
     super.initState();
     // Don't load data here - wait for didChangeDependencies
+  }
+
+  @override
+  void dispose() {
+    _financialSub?.cancel();
+    _borangBSub?.cancel();
+    super.dispose();
+  }
+
+  /// Subscribe to Firestore realtime streams for the current view level.
+  /// Streams return ALL reports for the context; month filtering is done in-memory
+  /// so month changes don't require resubscription.
+  void _subscribeToStreams(String activeMissionId, UserModel user) {
+    _financialSub?.cancel();
+    _borangBSub?.cancel();
+    _financialSub = null;
+    _borangBSub = null;
+
+    switch (_viewLevel) {
+      case ViewLevel.district:
+        if (_selectedDistrictId == null) return;
+        _financialSub = _financialService
+            .streamReportsByDistrict(_selectedDistrictId!)
+            .listen((reports) {
+          _cachedFinancialReports = reports;
+          _aggregateFromCache();
+        }, onError: (e) => debugPrint('❌ Financial stream error: $e'));
+
+        _borangBSub = _borangBService
+            .streamReportsByDistrict(_selectedDistrictId!)
+            .listen((reports) {
+          _cachedBorangBReports = reports;
+          _aggregateFromCache();
+        }, onError: (e) => debugPrint('❌ Borang B stream error: $e'));
+        break;
+
+      case ViewLevel.mission:
+        _financialSub = _financialService
+            .streamReportsByMission(activeMissionId)
+            .listen((reports) {
+          _cachedFinancialReports = reports;
+          _aggregateFromCache();
+        }, onError: (e) => debugPrint('❌ Financial stream error: $e'));
+
+        _borangBSub = _borangBService
+            .streamReportsByMission(activeMissionId)
+            .listen((reports) {
+          _cachedBorangBReports = reports;
+          _aggregateFromCache();
+        }, onError: (e) => debugPrint('❌ Borang B stream error: $e'));
+        break;
+
+      case ViewLevel.church:
+        if (_selectedChurchId == null) return;
+        _financialSub = _financialService
+            .streamReportsByChurch(_selectedChurchId!)
+            .listen((reports) {
+          _cachedFinancialReports = reports;
+          _aggregateFromCache();
+        }, onError: (e) => debugPrint('❌ Financial stream error: $e'));
+        _cachedBorangBReports = [];
+        break;
+    }
+    debugPrint('🔴 Streams subscribed — view: $_viewLevel');
+  }
+
+  /// Re-filter and re-aggregate the cached stream data for the selected month.
+  /// Called on every stream event and on month change (no new Firestore query needed).
+  void _aggregateFromCache() {
+    if (!mounted) return;
+    final user = Provider.of<AuthProvider>(context, listen: false).user;
+
+    // Monthly filter (Comparison section + Borang B ministry stats)
+    final monthlyFinancial = _cachedFinancialReports
+        .where((r) =>
+            r.month.year == _selectedMonth.year &&
+            r.month.month == _selectedMonth.month)
+        .toList();
+
+    // YTD filter Jan–selectedMonth (Financial Summary)
+    final ytdFinancial = _cachedFinancialReports
+        .where((r) =>
+            r.month.year == _selectedMonth.year &&
+            r.month.month <= _selectedMonth.month)
+        .toList();
+
+    // Monthly Borang B
+    final monthlyBorangB = _cachedBorangBReports
+        .where((r) =>
+            r.month.year == _selectedMonth.year &&
+            r.month.month == _selectedMonth.month)
+        .toList();
+
+    // Monthly Treasurer aggregates
+    double trTithe = 0, trOfferings = 0, trSpecial = 0;
+    for (final r in monthlyFinancial) {
+      trTithe += r.tithe;
+      trOfferings += r.offerings;
+      trSpecial += r.specialOfferings;
+    }
+
+    // YTD Treasurer aggregates
+    double ytdTithe = 0, ytdOfferings = 0, ytdSpecial = 0;
+    for (final r in ytdFinancial) {
+      ytdTithe += r.tithe;
+      ytdOfferings += r.offerings;
+      ytdSpecial += r.specialOfferings;
+    }
+
+    // Monthly Borang B aggregates
+    final borangBTithe = monthlyBorangB.fold<double>(0.0, (s, r) => s + r.tithe);
+    final borangBOfferings = monthlyBorangB.fold<double>(0.0, (s, r) => s + r.offerings);
+
+    // Churches that have reported this month
+    final Set<String> reportedIds = {};
+    for (var r in monthlyFinancial) {
+      if (r.churchId.isNotEmpty) reportedIds.add(r.churchId);
+    }
+    for (var r in monthlyBorangB) {
+      if (r.churchId != null && r.churchId!.isNotEmpty) reportedIds.add(r.churchId!);
+    }
+
+    // Borang B status card for district pastor
+    BorangBData? dpBorangB;
+    if (user?.userRole == UserRole.districtPastor) {
+      dpBorangB = monthlyBorangB.cast<BorangBData?>().firstWhere(
+        (r) =>
+            r!.month.year == _selectedMonth.year &&
+            r.month.month == _selectedMonth.month,
+        orElse: () => null,
+      );
+    }
+
+    setState(() {
+      _financialData = {
+        'tithe': trTithe,
+        'offerings': trOfferings,
+        'specialOfferings': trSpecial,
+        'total': trTithe + trOfferings + trSpecial,
+      };
+      _ytdFinancialData = {
+        'tithe': ytdTithe,
+        'offerings': ytdOfferings,
+        'specialOfferings': ytdSpecial,
+        'total': ytdTithe + ytdOfferings + ytdSpecial,
+      };
+      _borangBFinancialData = {
+        'tithe': borangBTithe,
+        'offerings': borangBOfferings,
+        'total': borangBTithe + borangBOfferings,
+      };
+      _churchesWithReports = reportedIds.length;
+      _totalBorangBReports = monthlyBorangB.length;
+      _districtPastorBorangB = dpBorangB;
+
+      _totalBaptisms = monthlyBorangB.fold<int>(0, (s, r) => s + r.baptisms);
+      _totalProfessions = monthlyBorangB.fold<int>(0, (s, r) => s + r.professionOfFaith);
+      _totalVisitations = monthlyBorangB.fold<int>(0, (s, r) => s + r.totalVisitations);
+      _totalLiterature = monthlyBorangB.fold<int>(0, (s, r) => s + r.totalLiterature);
+      _totalSabbathServices = monthlyBorangB.fold<int>(0, (s, r) => s + r.sabbathServices);
+      _totalBibleStudies = monthlyBorangB.fold<int>(0, (s, r) => s + r.bibleStudies);
+      _totalPrayerMeetings = monthlyBorangB.fold<int>(0, (s, r) => s + r.prayerMeetings);
+      _totalEvangelisticMeetings = monthlyBorangB.fold<int>(0, (s, r) => s + r.evangelisticMeetings);
+      _totalWeddings = monthlyBorangB.fold<int>(0, (s, r) => s + r.weddings);
+      _totalFunerals = monthlyBorangB.fold<int>(0, (s, r) => s + r.funerals);
+      _totalDedications = monthlyBorangB.fold<int>(0, (s, r) => s + r.dedications);
+      _totalMembersBeginning = monthlyBorangB.fold<int>(0, (s, r) => s + r.membersBeginning);
+      _totalMembersEnd = monthlyBorangB.fold<int>(0, (s, r) => s + r.membersEnd);
+      _totalHomeVisitations = monthlyBorangB.fold<int>(0, (s, r) => s + r.homeVisitations);
+      _totalHospitalVisitations = monthlyBorangB.fold<int>(0, (s, r) => s + r.hospitalVisitations);
+      _totalPrisonVisitations = monthlyBorangB.fold<int>(0, (s, r) => s + r.prisonVisitations);
+    });
+
+    // Discrepancy analysis for mission view (computation only, no async I/O)
+    if (_viewLevel == ViewLevel.mission && _allChurches.isNotEmpty) {
+      _analyzeChurchDiscrepancies(monthlyFinancial, monthlyBorangB)
+          .then((_) { if (mounted) setState(() {}); });
+    }
+
+    debugPrint('🔄 Cache aggregated: monthly=${monthlyFinancial.length} reports, YTD=${ytdFinancial.length}, BorangB=${monthlyBorangB.length}');
   }
 
   @override
@@ -367,6 +565,12 @@ class _MyMissionScreenState extends State<MyMissionScreen> {
           break;
       }
 
+      // Start realtime streams — after districts/churches are loaded so
+      // _aggregateFromCache can reference _allChurches immediately.
+      if (mounted) {
+        _subscribeToStreams(activeMissionId, user);
+      }
+
       // Only mark as loaded if we successfully completed
       if (mounted) {
         _dataLoaded = true; // Mark data as loaded to prevent re-loading
@@ -456,6 +660,25 @@ class _MyMissionScreenState extends State<MyMissionScreen> {
       final treasurerReports = results[2] as List<FinancialReport>;
       final borangBReports = results[3] as List<BorangBData>;
 
+      // YTD Treasurer aggregate for Financial Summary (Jan–selected month)
+      final ytdStart = DateTime(_selectedMonth.year, 1, 1);
+      final ytdEnd = DateTime(_selectedMonth.year, _selectedMonth.month + 1, 0, 23, 59, 59);
+      final ytdReports = await _financialService.getReportsByDateRange(
+          ytdStart, ytdEnd, missionId: missionId);
+      double ytdTithe = 0, ytdOfferings = 0, ytdSpecial = 0;
+      for (final r in ytdReports) {
+        ytdTithe += r.tithe;
+        ytdOfferings += r.offerings;
+        ytdSpecial += r.specialOfferings;
+      }
+      _ytdFinancialData = {
+        'tithe': ytdTithe,
+        'offerings': ytdOfferings,
+        'specialOfferings': ytdSpecial,
+        'total': ytdTithe + ytdOfferings + ytdSpecial,
+      };
+      debugPrint('✅ MISSION YTD Treasurer (summary, Jan–${_selectedMonth.month}/${_selectedMonth.year}): Total=${(ytdTithe + ytdOfferings + ytdSpecial).toStringAsFixed(2)}');
+
       debugPrint('✅ MISSION Level - Treasurer Financial data loaded:');
       debugPrint('   Tithe: RM ${(_financialData['tithe'] ?? 0.0).toStringAsFixed(2)}');
       debugPrint('   Offerings: RM ${(_financialData['offerings'] ?? 0.0).toStringAsFixed(2)}');
@@ -529,6 +752,7 @@ class _MyMissionScreenState extends State<MyMissionScreen> {
         'specialOfferings': 0.0,
         'total': 0.0
       };
+      _ytdFinancialData = {'tithe': 0.0, 'offerings': 0.0, 'specialOfferings': 0.0, 'total': 0.0};
       _borangBFinancialData = {'tithe': 0.0, 'offerings': 0.0, 'total': 0.0};
       _totalBorangBReports = 0;
       _totalBaptisms = 0;
@@ -802,34 +1026,20 @@ class _MyMissionScreenState extends State<MyMissionScreen> {
     debugPrint('   - Total entries in discrepancy list: ${_churchDiscrepancies.length}');
   }
 
-  /// Effective date range: single month in normal mode, Jan–selectedMonth in YTD mode.
-  DateTime get _periodStart => _isYtdMode
-      ? DateTime(_selectedMonth.year, 1, 1)
-      : DateTime(_selectedMonth.year, _selectedMonth.month, 1);
-  DateTime get _periodEnd => DateTime(
-      _selectedMonth.year, _selectedMonth.month + 1, 0, 23, 59, 59);
-
-  /// Fetch financial reports for the selected district (monthly or YTD).
+  /// Fetch financial reports for the selected district for the selected month.
   Future<List<FinancialReport>> _getDistrictFinancialReports() async {
     final user = Provider.of<AuthProvider>(context, listen: false).user;
 
-    final reports = _isYtdMode
-        ? await _financialService.getReportsByDateRange(
-            _periodStart, _periodEnd,
-            districtId: _selectedDistrictId!)
-        : await _financialService.getReportsByMonth(
-            _selectedMonth,
-            districtId: _selectedDistrictId!);
+    final reports = await _financialService.getReportsByMonth(
+        _selectedMonth,
+        districtId: _selectedDistrictId!);
 
     if (reports.isNotEmpty) return reports;
 
     if (user?.userRole == UserRole.districtPastor && user?.uid != null) {
       debugPrint('📋 Financial: districtId query returned 0, trying submittedBy fallback');
-      final fallback = _isYtdMode
-          ? await _financialService.getReportsBySubmitterAndDateRange(
-              user!.uid, _periodStart, _periodEnd)
-          : await _financialService.getReportsBySubmitterAndMonth(
-              user!.uid, _selectedMonth);
+      final fallback = await _financialService.getReportsBySubmitterAndMonth(
+          user!.uid, _selectedMonth);
       if (fallback.isNotEmpty) {
         debugPrint('📋 Financial fallback: found ${fallback.length} reports by submittedBy');
         return fallback;
@@ -838,25 +1048,20 @@ class _MyMissionScreenState extends State<MyMissionScreen> {
     return reports;
   }
 
-  /// Fetch Borang B reports for the selected district (monthly or YTD).
+  /// Fetch Borang B reports for the selected district for the selected month.
   Future<List<BorangBData>> _getDistrictBorangBReports() async {
     final user = Provider.of<AuthProvider>(context, listen: false).user;
 
-    final reports = _isYtdMode
-        ? await _borangBService.getReportsByDistrictAndDateRange(
-            _selectedDistrictId!, _periodStart, _periodEnd)
-        : await _borangBService.getReportsByDistrictAndMonth(
-            _selectedDistrictId!, _selectedMonth.year, _selectedMonth.month);
+    final reports = await _borangBService.getReportsByDistrictAndMonth(
+        _selectedDistrictId!, _selectedMonth.year, _selectedMonth.month);
 
     if (reports.isNotEmpty) return reports;
 
     if (user?.userRole == UserRole.districtPastor) {
-      final fallback = _isYtdMode
-          ? await _borangBService.getReportsByUserAndDateRange(
-              user!.uid, _periodStart, _periodEnd)
-          : (await _borangBService.getReportByUserAndMonth(
-                  user!.uid, _selectedMonth.year, _selectedMonth.month)
-              .then((r) => r != null ? [r] : <BorangBData>[]));
+      final fallback = await _borangBService
+          .getReportByUserAndMonth(
+              user!.uid, _selectedMonth.year, _selectedMonth.month)
+          .then((r) => r != null ? [r] : <BorangBData>[]);
       if (fallback.isNotEmpty) {
         debugPrint('📋 Borang B: districtId query returned 0, fell back to userId — found ${fallback.length} reports');
         return fallback;
@@ -884,9 +1089,9 @@ class _MyMissionScreenState extends State<MyMissionScreen> {
     _totalChurches = churches.length;
     _totalMembers =
         churches.fold<int>(0, (sum, c) => sum + (c.memberCount ?? 0));
-    _totalStaff = 0; // Districts don't track individual staff
+    _totalStaff = 0;
 
-    // Fetch all reports once (with fallbacks) and reuse for counting + financials
+    // --- Monthly data: Treasurer + Borang B (used for Comparison + Ministry Stats) ---
     final List<FinancialReport> treasurerReports;
     final List<BorangBData> borangBReports;
     try {
@@ -897,25 +1102,25 @@ class _MyMissionScreenState extends State<MyMissionScreen> {
       treasurerReports = results[0] as List<FinancialReport>;
       borangBReports = results[1] as List<BorangBData>;
     } catch (e) {
-      debugPrint('⚠️ Could not load district reports: $e');
+      debugPrint('⚠️ Could not load district monthly reports: $e');
       return;
     }
 
-    // Count reported churches from BOTH Treasurer and Borang B reports
+    // Count churches that reported (used in Reporting Status section)
     final Set<String> churchesWithReports = {};
-    for (var report in treasurerReports) {
-      if (report.churchId.isNotEmpty) churchesWithReports.add(report.churchId);
+    for (var r in treasurerReports) {
+      if (r.churchId.isNotEmpty) churchesWithReports.add(r.churchId);
     }
-    for (var report in borangBReports) {
-      if (report.churchId != null && report.churchId!.isNotEmpty) {
-        churchesWithReports.add(report.churchId!);
+    for (var r in borangBReports) {
+      if (r.churchId != null && r.churchId!.isNotEmpty) {
+        churchesWithReports.add(r.churchId!);
       }
     }
     _churchesWithReports = churchesWithReports.length;
-    debugPrint('📊 District: Treasurer reports: ${treasurerReports.length}, Borang B: ${borangBReports.length}, Unique churches: $_churchesWithReports');
+    debugPrint('📊 District monthly: Treasurer=${treasurerReports.length}, Borang B=${borangBReports.length}, Unique churches=$_churchesWithReports');
 
-    // Aggregate financial data from fetched reports
     try {
+      // Monthly Borang B aggregates (for Financial Comparison + Ministry Stats)
       final borangBTithe = borangBReports.fold<double>(0.0, (s, r) => s + r.tithe);
       final borangBOfferings = borangBReports.fold<double>(0.0, (s, r) => s + r.offerings);
       _borangBFinancialData = {
@@ -925,7 +1130,7 @@ class _MyMissionScreenState extends State<MyMissionScreen> {
       };
       _totalBorangBReports = borangBReports.length;
 
-      // Aggregate Borang B ministry statistics for the district
+      // Borang B ministry statistics (monthly)
       _totalBaptisms = borangBReports.fold<int>(0, (s, r) => s + r.baptisms);
       _totalProfessions = borangBReports.fold<int>(0, (s, r) => s + r.professionOfFaith);
       _totalVisitations = borangBReports.fold<int>(0, (s, r) => s + r.totalVisitations);
@@ -937,19 +1142,13 @@ class _MyMissionScreenState extends State<MyMissionScreen> {
       _totalWeddings = borangBReports.fold<int>(0, (s, r) => s + r.weddings);
       _totalFunerals = borangBReports.fold<int>(0, (s, r) => s + r.funerals);
       _totalDedications = borangBReports.fold<int>(0, (s, r) => s + r.dedications);
-      // Membership: in YTD mode use first/last report values, not a sum across months.
-      if (_isYtdMode && borangBReports.length > 1) {
-        _totalMembersBeginning = borangBReports.first.membersBeginning;
-        _totalMembersEnd = borangBReports.last.membersEnd;
-      } else {
-        _totalMembersBeginning = borangBReports.fold<int>(0, (s, r) => s + r.membersBeginning);
-        _totalMembersEnd = borangBReports.fold<int>(0, (s, r) => s + r.membersEnd);
-      }
+      _totalMembersBeginning = borangBReports.fold<int>(0, (s, r) => s + r.membersBeginning);
+      _totalMembersEnd = borangBReports.fold<int>(0, (s, r) => s + r.membersEnd);
       _totalHomeVisitations = borangBReports.fold<int>(0, (s, r) => s + r.homeVisitations);
       _totalHospitalVisitations = borangBReports.fold<int>(0, (s, r) => s + r.hospitalVisitations);
       _totalPrisonVisitations = borangBReports.fold<int>(0, (s, r) => s + r.prisonVisitations);
 
-      // Track the selected month's own Borang B status for the status card.
+      // Borang B status card: check if district pastor submitted for selected month
       if (user?.userRole == UserRole.districtPastor) {
         _districtPastorBorangB = borangBReports.cast<BorangBData?>().firstWhere(
           (r) =>
@@ -959,7 +1158,7 @@ class _MyMissionScreenState extends State<MyMissionScreen> {
         );
       }
 
-      // Aggregate treasurer financial data in-memory from the already-fetched list
+      // Monthly Treasurer aggregates (for Financial Comparison)
       double trTithe = 0, trOfferings = 0, trSpecial = 0;
       for (final r in treasurerReports) {
         trTithe += r.tithe;
@@ -972,41 +1171,52 @@ class _MyMissionScreenState extends State<MyMissionScreen> {
         'specialOfferings': trSpecial,
         'total': trTithe + trOfferings + trSpecial,
       };
-
-      debugPrint('✅ DISTRICT Level - Treasurer Financial data loaded:');
-      debugPrint('   Tithe: RM ${(_financialData['tithe'] ?? 0.0).toStringAsFixed(2)}');
-      debugPrint('   Offerings: RM ${(_financialData['offerings'] ?? 0.0).toStringAsFixed(2)}');
-      debugPrint('   Special Offerings: RM ${(_financialData['specialOfferings'] ?? 0.0).toStringAsFixed(2)}');
-      debugPrint('   Total: RM ${(_financialData['total'] ?? 0.0).toStringAsFixed(2)}');
-      debugPrint('✅ DISTRICT Level - Borang B Financial data loaded (${borangBReports.length} reports):');
-      debugPrint('   Tithe: RM ${borangBTithe.toStringAsFixed(2)}');
-      debugPrint('   Offerings: RM ${borangBOfferings.toStringAsFixed(2)}');
-      debugPrint('   Total: RM ${(borangBTithe + borangBOfferings).toStringAsFixed(2)}');
+      debugPrint('✅ DISTRICT Monthly Treasurer (comparison): Tithe=${trTithe.toStringAsFixed(2)}, Total=${(trTithe + trOfferings + trSpecial).toStringAsFixed(2)}');
+      debugPrint('✅ DISTRICT Monthly Borang B (comparison): Tithe=${borangBTithe.toStringAsFixed(2)}, Total=${(borangBTithe + borangBOfferings).toStringAsFixed(2)}');
     } catch (e) {
-      _financialData = {
-        'tithe': 0.0,
-        'offerings': 0.0,
-        'specialOfferings': 0.0,
-        'total': 0.0
-      };
+      debugPrint('⚠️ Error aggregating district monthly data: $e');
+      _financialData = {'tithe': 0.0, 'offerings': 0.0, 'specialOfferings': 0.0, 'total': 0.0};
       _borangBFinancialData = {'tithe': 0.0, 'offerings': 0.0, 'total': 0.0};
       _totalBorangBReports = 0;
-      _totalBaptisms = 0;
-      _totalProfessions = 0;
-      _totalVisitations = 0;
-      _totalLiterature = 0;
-      _totalSabbathServices = 0;
-      _totalBibleStudies = 0;
-      _totalPrayerMeetings = 0;
-      _totalEvangelisticMeetings = 0;
-      _totalWeddings = 0;
-      _totalFunerals = 0;
-      _totalDedications = 0;
-      _totalMembersBeginning = 0;
-      _totalMembersEnd = 0;
-      _totalHomeVisitations = 0;
-      _totalHospitalVisitations = 0;
-      _totalPrisonVisitations = 0;
+      _totalBaptisms = 0; _totalProfessions = 0; _totalVisitations = 0;
+      _totalLiterature = 0; _totalSabbathServices = 0; _totalBibleStudies = 0;
+      _totalPrayerMeetings = 0; _totalEvangelisticMeetings = 0;
+      _totalWeddings = 0; _totalFunerals = 0; _totalDedications = 0;
+      _totalMembersBeginning = 0; _totalMembersEnd = 0;
+      _totalHomeVisitations = 0; _totalHospitalVisitations = 0; _totalPrisonVisitations = 0;
+    }
+
+    // --- YTD Treasurer data (Jan–selected month) for Financial Summary ---
+    try {
+      final ytdStart = DateTime(_selectedMonth.year, 1, 1);
+      final ytdEnd = DateTime(_selectedMonth.year, _selectedMonth.month + 1, 0, 23, 59, 59);
+      List<FinancialReport> ytdReports = await _financialService.getReportsByDateRange(
+          ytdStart, ytdEnd, districtId: _selectedDistrictId!);
+
+      if (ytdReports.isEmpty && user?.userRole == UserRole.districtPastor && user?.uid != null) {
+        ytdReports = await _financialService.getReportsBySubmitterAndDateRange(
+            user!.uid, ytdStart, ytdEnd);
+        if (ytdReports.isNotEmpty) {
+          debugPrint('📋 YTD Financial fallback: found ${ytdReports.length} reports by submittedBy');
+        }
+      }
+
+      double ytdTithe = 0, ytdOfferings = 0, ytdSpecial = 0;
+      for (final r in ytdReports) {
+        ytdTithe += r.tithe;
+        ytdOfferings += r.offerings;
+        ytdSpecial += r.specialOfferings;
+      }
+      _ytdFinancialData = {
+        'tithe': ytdTithe,
+        'offerings': ytdOfferings,
+        'specialOfferings': ytdSpecial,
+        'total': ytdTithe + ytdOfferings + ytdSpecial,
+      };
+      debugPrint('✅ DISTRICT YTD Treasurer (summary, Jan–${_selectedMonth.month}/${_selectedMonth.year}): Total=${(ytdTithe + ytdOfferings + ytdSpecial).toStringAsFixed(2)}');
+    } catch (e) {
+      debugPrint('⚠️ Could not load YTD financial data: $e');
+      _ytdFinancialData = {'tithe': 0.0, 'offerings': 0.0, 'specialOfferings': 0.0, 'total': 0.0};
     }
   }
 
@@ -1033,7 +1243,7 @@ class _MyMissionScreenState extends State<MyMissionScreen> {
     );
     _churchesWithReports = report != null ? 1 : 0;
 
-    // Load financial data
+    // Monthly data → Financial Comparison
     if (report != null) {
       _financialData = {
         'tithe': report.tithe,
@@ -1041,20 +1251,35 @@ class _MyMissionScreenState extends State<MyMissionScreen> {
         'specialOfferings': report.specialOfferings,
         'total': report.totalFinancial,
       };
-
-      debugPrint('✅ CHURCH Level - Financial data loaded:');
-      debugPrint('   Tithe: RM ${report.tithe.toStringAsFixed(2)}');
-      debugPrint('   Offerings: RM ${report.offerings.toStringAsFixed(2)}');
-      debugPrint('   Special Offerings: RM ${report.specialOfferings.toStringAsFixed(2)}');
-      debugPrint('   Total: RM ${report.totalFinancial.toStringAsFixed(2)}');
+      debugPrint('✅ CHURCH Level - Monthly data: Total=${report.totalFinancial.toStringAsFixed(2)}');
     } else {
-      _financialData = {
-        'tithe': 0.0,
-        'offerings': 0.0,
-        'specialOfferings': 0.0,
-        'total': 0.0
+      _financialData = {'tithe': 0.0, 'offerings': 0.0, 'specialOfferings': 0.0, 'total': 0.0};
+      debugPrint('⚠️ CHURCH Level - No monthly report found for this church');
+    }
+
+    // YTD data (Jan–selected month) → Financial Summary
+    try {
+      final allReports = await _financialService.getReportsByChurch(_selectedChurchId!);
+      final ytdReports = allReports.where((r) =>
+          r.month.year == _selectedMonth.year &&
+          r.month.month <= _selectedMonth.month).toList();
+
+      double ytdTithe = 0, ytdOfferings = 0, ytdSpecial = 0;
+      for (final r in ytdReports) {
+        ytdTithe += r.tithe;
+        ytdOfferings += r.offerings;
+        ytdSpecial += r.specialOfferings;
+      }
+      _ytdFinancialData = {
+        'tithe': ytdTithe,
+        'offerings': ytdOfferings,
+        'specialOfferings': ytdSpecial,
+        'total': ytdTithe + ytdOfferings + ytdSpecial,
       };
-      debugPrint('⚠️ CHURCH Level - No financial report found for this church');
+      debugPrint('✅ CHURCH YTD (Jan–${_selectedMonth.month}/${_selectedMonth.year}): Total=${(ytdTithe + ytdOfferings + ytdSpecial).toStringAsFixed(2)}');
+    } catch (e) {
+      debugPrint('⚠️ Could not load church YTD data: $e');
+      _ytdFinancialData = {'tithe': 0.0, 'offerings': 0.0, 'specialOfferings': 0.0, 'total': 0.0};
     }
   }
 
@@ -1137,13 +1362,17 @@ class _MyMissionScreenState extends State<MyMissionScreen> {
   }
 
   void _changeMonth(int delta) {
-    setState(() {
-      _selectedMonth = DateTime(
-        _selectedMonth.year,
-        _selectedMonth.month + delta,
-      );
-    });
-    _loadMissionData();
+    _selectedMonth = DateTime(
+      _selectedMonth.year,
+      _selectedMonth.month + delta,
+    );
+    if (_financialSub != null) {
+      // Streams are active — re-filter from cache, no Firestore query needed
+      _aggregateFromCache();
+    } else {
+      setState(() => _dataLoaded = false);
+      _loadMissionData();
+    }
   }
 
   @override
@@ -1190,16 +1419,10 @@ class _MyMissionScreenState extends State<MyMissionScreen> {
                   if (user.userRole == UserRole.districtPastor &&
                       _viewLevel == ViewLevel.district)
                     _buildBorangBStatusCard(),
-                  if (_canViewBorangBComparison(user) &&
-                      user.userRole == UserRole.districtPastor) ...[
-                    _buildBorangBStats(),
+                  _buildFinancialSummary(),
+                  if (_canViewBorangBComparison(user)) ...[
                     _buildFinancialComparison(),
-                    _buildFinancialSummary(),
-                  ] else ...[
-                    _buildFinancialSummary(),
-                    if (_canViewBorangBComparison(user))
-                      _buildFinancialComparison(),
-                    if (_canViewBorangBComparison(user)) _buildBorangBStats(),
+                    _buildBorangBStats(),
                   ],
                   _buildOrganizationalStats(),
                   _buildReportingStatus(),
@@ -1849,10 +2072,6 @@ class _MyMissionScreenState extends State<MyMissionScreen> {
   }
 
   Widget _buildMonthSelectorSliver() {
-    final authProvider = Provider.of<AuthProvider>(context, listen: false);
-    final user = authProvider.user;
-    final isDistrictPastor = user?.userRole == UserRole.districtPastor;
-
     return SliverToBoxAdapter(
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
@@ -1866,82 +2085,45 @@ class _MyMissionScreenState extends State<MyMissionScreen> {
             ),
           ],
         ),
-        child: Column(
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            IconButton.filled(
+              icon: const Icon(Icons.chevron_left, size: 20),
+              onPressed: () => _changeMonth(-1),
+              style: IconButton.styleFrom(
+                backgroundColor: AppColors.primaryLight.withValues(alpha: 0.1),
+                foregroundColor: AppColors.primaryLight,
+              ),
+            ),
+            Column(
               children: [
-                IconButton.filled(
-                  icon: const Icon(Icons.chevron_left, size: 20),
-                  onPressed: () => _changeMonth(-1),
-                  style: IconButton.styleFrom(
-                    backgroundColor:
-                        AppColors.primaryLight.withValues(alpha: 0.1),
-                    foregroundColor: AppColors.primaryLight,
+                Text(
+                  DateFormat('MMMM yyyy').format(_selectedMonth),
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.primary,
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
                   ),
                 ),
-                Column(
-                  children: [
-                    Text(
-                      _isYtdMode
-                          ? 'Jan – ${DateFormat('MMM yyyy').format(_selectedMonth)}'
-                          : DateFormat('MMMM yyyy').format(_selectedMonth),
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.primary,
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      _isYtdMode ? 'Year to Date' : 'Reporting Period',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: Theme.of(context).textTheme.bodySmall?.color,
-                      ),
-                    ),
-                  ],
-                ),
-                IconButton.filled(
-                  icon: const Icon(Icons.chevron_right, size: 20),
-                  onPressed: () => _changeMonth(1),
-                  style: IconButton.styleFrom(
-                    backgroundColor:
-                        AppColors.primaryLight.withValues(alpha: 0.1),
-                    foregroundColor: AppColors.primaryLight,
+                const SizedBox(height: 2),
+                Text(
+                  'Reporting Period',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: Theme.of(context).textTheme.bodySmall?.color,
                   ),
                 ),
               ],
             ),
-            // YTD toggle — only relevant for district pastors in district view
-            if (isDistrictPastor && _viewLevel == ViewLevel.district) ...[
-              const SizedBox(height: 8),
-              SegmentedButton<bool>(
-                segments: const [
-                  ButtonSegment<bool>(
-                    value: false,
-                    label: Text('Monthly'),
-                    icon: Icon(Icons.calendar_today, size: 16),
-                  ),
-                  ButtonSegment<bool>(
-                    value: true,
-                    label: Text('Year to Date'),
-                    icon: Icon(Icons.bar_chart, size: 16),
-                  ),
-                ],
-                selected: {_isYtdMode},
-                onSelectionChanged: (Set<bool> val) {
-                  setState(() {
-                    _isYtdMode = val.first;
-                    _dataLoaded = false;
-                  });
-                  _loadMissionData();
-                },
-                style: ButtonStyle(
-                  visualDensity: VisualDensity.compact,
-                ),
+            IconButton.filled(
+              icon: const Icon(Icons.chevron_right, size: 20),
+              onPressed: () => _changeMonth(1),
+              style: IconButton.styleFrom(
+                backgroundColor: AppColors.primaryLight.withValues(alpha: 0.1),
+                foregroundColor: AppColors.primaryLight,
               ),
-            ],
+            ),
           ],
         ),
       ),
@@ -1949,10 +2131,11 @@ class _MyMissionScreenState extends State<MyMissionScreen> {
   }
 
   Widget _buildFinancialSummary() {
-    final totalTithe = _financialData['tithe'] ?? 0.0;
-    final totalOfferings = _financialData['offerings'] ?? 0.0;
-    final totalSpecial = _financialData['specialOfferings'] ?? 0.0;
-    final grandTotal = _financialData['total'] ?? 0.0;
+    final totalTithe = _ytdFinancialData['tithe'] ?? 0.0;
+    final totalOfferings = _ytdFinancialData['offerings'] ?? 0.0;
+    final totalSpecial = _ytdFinancialData['specialOfferings'] ?? 0.0;
+    final grandTotal = _ytdFinancialData['total'] ?? 0.0;
+    final ytdLabel = 'Jan – ${DateFormat('MMM yyyy').format(_selectedMonth)}';
 
     return Padding(
       padding: const EdgeInsets.all(16),
@@ -1963,11 +2146,22 @@ class _MyMissionScreenState extends State<MyMissionScreen> {
             children: [
               Icon(Icons.account_balance_wallet, color: AppColors.primaryLight),
               const SizedBox(width: 8),
-              const Text(
-                'Financial Summary',
-                style: TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.bold,
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Financial Summary',
+                      style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                    ),
+                    Text(
+                      'Year to Date • $ytdLabel',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: Theme.of(context).textTheme.bodySmall?.color,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
@@ -2027,7 +2221,7 @@ class _MyMissionScreenState extends State<MyMissionScreen> {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  DateFormat('MMMM yyyy').format(_selectedMonth),
+                  ytdLabel,
                   style: const TextStyle(
                     fontSize: 13,
                     color: Colors.white60,
@@ -2468,11 +2662,11 @@ class _MyMissionScreenState extends State<MyMissionScreen> {
               ),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 4),
           Text(
-            'Treasurer Reports vs Borang B Reports',
+            'Treasurer Reports vs Borang B — ${DateFormat('MMMM yyyy').format(_selectedMonth)}',
             style: TextStyle(
-              fontSize: 14,
+              fontSize: 13,
               color: Theme.of(context).textTheme.bodySmall?.color,
             ),
           ),

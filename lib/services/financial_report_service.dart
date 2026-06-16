@@ -165,6 +165,18 @@ class FinancialReportService {
     }
   }
 
+  /// Stream reports for a church (real-time)
+  Stream<List<FinancialReport>> streamReportsByChurch(String churchId) {
+    return _firestore
+        .collection(_collectionName)
+        .where('churchId', isEqualTo: churchId)
+        .orderBy('month', descending: true)
+        .snapshots()
+        .map((snapshot) => snapshot.docs
+            .map((doc) => FinancialReport.fromSnapshot(doc))
+            .toList());
+  }
+
   /// Stream reports for a district (real-time)
   Stream<List<FinancialReport>> streamReportsByDistrict(String districtId) {
     return _firestore
@@ -475,6 +487,7 @@ class FinancialReportService {
     DateTime start,
     DateTime end, {
     String? districtId,
+    String? missionId,
   }) async {
     try {
       final startDate = DateTime(start.year, start.month, 1);
@@ -486,6 +499,9 @@ class FinancialReportService {
           .where('month', isLessThanOrEqualTo: Timestamp.fromDate(endDate));
       if (districtId != null && districtId.isNotEmpty) {
         query = query.where('districtId', isEqualTo: districtId);
+      }
+      if (missionId != null && missionId.isNotEmpty) {
+        query = query.where('missionId', isEqualTo: missionId);
       }
       final snap = await query.get();
       return snap.docs.map((d) => FinancialReport.fromSnapshot(d)).toList();

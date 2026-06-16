@@ -184,6 +184,18 @@ class BorangBFirestoreService {
     }
   }
 
+  /// Stream reports by district (real-time)
+  Stream<List<BorangBData>> streamReportsByDistrict(String districtId) {
+    return _firestore
+        .collection(_collection)
+        .where('districtId', isEqualTo: districtId)
+        .orderBy('month', descending: true)
+        .snapshots()
+        .map((snapshot) => snapshot.docs
+            .map((doc) => BorangBData.fromJson(doc.data()))
+            .toList());
+  }
+
   /// Stream reports by user
   Stream<List<BorangBData>> streamReportsByUser(String userId) {
     return _firestore
