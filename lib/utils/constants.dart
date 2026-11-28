@@ -32,6 +32,9 @@ class AppConstants {
   static const String routeOnboarding = '/onboarding';
   static const String routeAdminUtilities = '/admin_utilities';
   static const String routeMissionManagement = '/mission_management';
+  static const String routeUnionManagement = '/union_management';
+  static const String routeDepartmentTemplates = '/department_templates';
+  static const String routeMissionLicenses = '/mission_licenses';
   static const String routeAbout = '/about';
 
   // Storage Keys

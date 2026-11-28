@@ -13,6 +13,11 @@ import 'package:pastor_report/utils/constants.dart';
 import 'package:pastor_report/screens/admin/church_management_screen.dart';
 import 'package:pastor_report/screens/admin/financial_reports_screen.dart';
 import 'package:pastor_report/screens/mission_management_screen.dart';
+import 'package:pastor_report/screens/union_management_screen.dart';
+import 'package:pastor_report/screens/admin/department_template_list_screen.dart';
+import 'package:pastor_report/screens/admin/mission_license_list_screen.dart';
+import 'package:pastor_report/providers/mission_license_provider.dart';
+import 'package:pastor_report/widgets/license_status_card.dart';
 import 'package:pastor_report/screens/region_management_screen.dart';
 import 'package:pastor_report/screens/district_management_screen.dart';
 import 'package:pastor_report/screens/department_management_screen.dart';
@@ -56,6 +61,10 @@ class _ImprovedAdminDashboardState extends State<ImprovedAdminDashboard> {
   void initState() {
     super.initState();
     _loadDashboardData();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final mission = context.read<AuthProvider>().user?.mission;
+      context.read<MissionLicenseProvider>().listenOwnMission(mission);
+    });
   }
 
   Future<void> _loadDashboardData() async {
@@ -224,6 +233,7 @@ class _ImprovedAdminDashboardState extends State<ImprovedAdminDashboard> {
             slivers: [
               _buildModernAppBar(user),
               _buildQuickStats(),
+              _buildLicenseStatusSection(user),
               _buildManagementGrid(),
               _buildRecentActivitySection(),
               const SliverToBoxAdapter(child: SizedBox(height: 100)),
@@ -502,6 +512,54 @@ class _ImprovedAdminDashboardState extends State<ImprovedAdminDashboard> {
       ));
     }
 
+    // Unions - Only Admin and SuperAdmin
+    if (user.canManageMissions()) {
+      tools.add(_buildManagementCard(
+        'Unions',
+        'Configure unions',
+        Icons.account_tree,
+        Colors.deepPurple,
+        () => Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (context) => const UnionManagementScreen(),
+          ),
+        ),
+      ));
+    }
+
+    // Department Report Templates - Only Admin and SuperAdmin
+    if (user.canManageMissions()) {
+      tools.add(_buildManagementCard(
+        'Department Reports',
+        'Configure quarterly report fields',
+        Icons.fact_check,
+        Colors.teal,
+        () => Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (context) => const DepartmentTemplateListScreen(),
+          ),
+        ),
+      ));
+    }
+
+    // Mission Licenses - Super Admin only (billing is a vendor-side concern)
+    if (user.isSuperAdmin) {
+      tools.add(_buildManagementCard(
+        'Mission Licenses',
+        'Track plan, status, and billing',
+        Icons.verified_outlined,
+        Colors.indigo,
+        () => Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (context) => const MissionLicenseListScreen(),
+          ),
+        ),
+      ));
+    }
+
     // Missions - Only Admin and SuperAdmin
     if (user.canManageMissions()) {
       tools.add(_buildManagementCard(
@@ -661,6 +719,30 @@ class _ImprovedAdminDashboardState extends State<ImprovedAdminDashboard> {
     }
 
     return tools;
+  }
+
+  /// Purely informational (Phase 1 has no feature gating) — shows nothing
+  /// at all if this mission has no license record yet.
+  Widget _buildLicenseStatusSection(UserModel? user) {
+    if (user == null || user.mission == null || user.mission!.isEmpty) {
+      return const SliverToBoxAdapter(child: SizedBox.shrink());
+    }
+    if (!(user.canManageMissions() || user.userRole == UserRole.missionAdmin)) {
+      return const SliverToBoxAdapter(child: SizedBox.shrink());
+    }
+
+    return SliverToBoxAdapter(
+      child: Consumer<MissionLicenseProvider>(
+        builder: (context, licenseProvider, _) {
+          final license = licenseProvider.ownLicense;
+          if (license == null) return const SizedBox.shrink();
+          return Container(
+            margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            child: LicenseStatusCard(license: license),
+          );
+        },
+      ),
+    );
   }
 
   Widget _buildManagementGrid() {
@@ -1112,6 +1194,22 @@ class _ImprovedAdminDashboardState extends State<ImprovedAdminDashboard> {
                     () => Navigator.pushNamed(
                           context,
                           AppConstants.routeMissionManagement,
+                        )),
+                _buildQuickActionButton(
+                    'Unions',
+                    Icons.account_tree,
+                    Colors.deepPurple,
+                    () => Navigator.pushNamed(
+                          context,
+                          AppConstants.routeUnionManagement,
+                        )),
+                _buildQuickActionButton(
+                    'Dept Reports',
+                    Icons.fact_check,
+                    Colors.teal,
+                    () => Navigator.pushNamed(
+                          context,
+                          AppConstants.routeDepartmentTemplates,
                         )),
               ],
             ),

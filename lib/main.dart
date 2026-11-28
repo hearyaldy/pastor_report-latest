@@ -6,6 +6,10 @@ import 'package:provider/provider.dart';
 import 'package:pastor_report/providers/auth_provider.dart';
 import 'package:pastor_report/providers/theme_provider.dart';
 import 'package:pastor_report/providers/mission_provider.dart';
+import 'package:pastor_report/providers/union_provider.dart';
+import 'package:pastor_report/providers/quarterly_department_report_provider.dart';
+import 'package:pastor_report/providers/department_report_template_provider.dart';
+import 'package:pastor_report/providers/mission_license_provider.dart';
 import 'package:pastor_report/services/cache_service.dart';
 import 'package:pastor_report/services/activity_storage_service.dart';
 import 'package:pastor_report/services/settings_service.dart';
@@ -36,6 +40,10 @@ import 'package:pastor_report/screens/my_ministry_screen.dart';
 import 'package:pastor_report/screens/staff_management_screen.dart';
 import 'package:pastor_report/screens/global_events_management_screen.dart';
 import 'package:pastor_report/screens/about_screen.dart';
+import 'package:pastor_report/screens/department_reports/quarterly_reports_screen.dart';
+import 'package:pastor_report/screens/union_management_screen.dart';
+import 'package:pastor_report/screens/admin/department_template_list_screen.dart';
+import 'package:pastor_report/screens/admin/mission_license_list_screen.dart';
 import 'package:pastor_report/services/todo_storage_service.dart';
 import 'package:pastor_report/services/appointment_storage_service.dart';
 import 'package:pastor_report/services/event_service.dart';
@@ -102,6 +110,10 @@ class PastorReportApp extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => AuthProvider()),
         ChangeNotifierProvider(create: (_) => ThemeProvider()),
         ChangeNotifierProvider(create: (_) => MissionProvider()..initialize()),
+        ChangeNotifierProvider(create: (_) => UnionProvider()),
+        ChangeNotifierProvider(create: (_) => QuarterlyDepartmentReportProvider()),
+        ChangeNotifierProvider(create: (_) => DepartmentReportTemplateProvider()),
+        ChangeNotifierProvider(create: (_) => MissionLicenseProvider()),
       ],
       child: Consumer<ThemeProvider>(
         builder: (context, themeProvider, child) {
@@ -127,6 +139,12 @@ class PastorReportApp extends StatelessWidget {
                   const AdminUtilitiesScreen(),
               AppConstants.routeMissionManagement: (context) =>
                   const MissionManagementScreen(),
+              AppConstants.routeUnionManagement: (context) =>
+                  const UnionManagementScreen(),
+              AppConstants.routeDepartmentTemplates: (context) =>
+                  const DepartmentTemplateListScreen(),
+              AppConstants.routeMissionLicenses: (context) =>
+                  const MissionLicenseListScreen(),
               '/activities': (context) => const ActivitiesListScreen(),
               '/add-activity': (context) => const AddEditActivityScreen(),
               '/departments': (context) => const DepartmentsListScreen(),
@@ -141,6 +159,7 @@ class PastorReportApp extends StatelessWidget {
               '/ministerial-secretary': (context) =>
                   const MinisterialSecretaryDashboard(),
               '/my-ministry': (context) => const MyMinistryScreen(),
+              '/quarterly-reports': (context) => const QuarterlyReportsScreen(),
               '/staff-management': (context) => const StaffManagementScreen(),
               '/global-events': (context) => const GlobalEventsManagementScreen(),
               AppConstants.routeAbout: (context) => const AboutScreen(),

@@ -11,6 +11,13 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
     }
 
+    // True unless the caller's own user doc has isApproved explicitly set to
+    // false (only a pending Google sign-in account, awaiting admin review).
+    // Defaults to true so legacy docs without the field are unaffected.
+    function isApprovedUser() {
+      return isAuthenticated() && currentUserData().get('isApproved', true) == true;
+    }
+
     // Helper function to check if user is admin
     function isAdmin() {
       return isAuthenticated() && (
@@ -144,17 +151,17 @@ service cloud.firestore {
     }
 
     function canWriteFinancialReport(report) {
-      return isAdmin() ||
+      return isApprovedUser() && (isAdmin() ||
         (isMissionAdmin() && report.missionId == userMissionId()) ||
         (isDistrictPastor() && reportMatchesChurch(report) &&
           (report.districtId == userDistrictId() ||
            isUserMissionValue(report.missionId))) ||
         (isChurchTreasurer() &&
-          (isUserChurch(report.churchId) || isTreasurerForChurch(report.churchId)));
+          (isUserChurch(report.churchId) || isTreasurerForChurch(report.churchId))));
     }
 
     function canSubmitOwnFinancialReport(report) {
-      return request.auth.uid == report.submittedBy && (
+      return isApprovedUser() && request.auth.uid == report.submittedBy && (
         isChurchTreasurer() ||
         (isDistrictPastor() && report.districtId == userDistrictId()) ||
         // Fallback: user whose district field is set and matches the report district.
@@ -211,7 +218,8 @@ service cloud.firestore {
           'isEditor',
           'isPremium',
           'userRole',
-          'role'
+          'role',
+          'isApproved'
         ]);
     }
 
@@ -228,7 +236,11 @@ service cloud.firestore {
         (!request.resource.data.keys().hasAny(['userRole']) ||
           request.resource.data.userRole == 'user') &&
         (!request.resource.data.keys().hasAny(['role']) ||
-          request.resource.data.role in ['user', 'User']);
+          request.resource.data.role in ['user', 'User']) &&
+        // A Google sign-in account may create itself as pending (false);
+        // only an admin can flip it to true.
+        (!request.resource.data.keys().hasAny(['isApproved']) ||
+          request.resource.data.isApproved == false);
     }
 
     // Users collection
@@ -269,7 +281,7 @@ service cloud.firestore {
                          'missionAdmin', 'officer', 'director', 'ministerialSecretary'
                        ] &&
                        !request.resource.data.diff(resource.data).affectedKeys()
-                         .hasAny(['isAdmin', 'isMissionAdmin', 'isEditor', 'isPremium']);
+                         .hasAny(['isAdmin', 'isMissionAdmin', 'isEditor', 'isPremium', 'isApproved']);
 
       // Only admins can update any user's isAdmin field
       allow update: if isAdmin();
@@ -287,6 +299,40 @@ service cloud.firestore {
       allow create, update, delete: if isAdmin();
     }
     
+    // Unions sit above Mission in the hierarchy (Union -> Mission -> Region
+    // -> District -> Church). Field shape is shared with the companion
+    // React/web app (PastorPro-React) — keep isValidUnion in sync with that
+    // app's `unionHotfixValid`/`isValidUnion` so neither side's deploy can
+    // silently loosen or break the other's validation for this collection.
+    function isValidUnion(data) {
+      return data.keys().hasAll(['name', 'code', 'isActive', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['name', 'code', 'country', 'headquarters', 'isActive', 'createdAt', 'updatedAt']) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.code is string && data.code.size() >= 1 && data.code.size() <= 24 &&
+        (!('country' in data) || (data.country is string && data.country.size() <= 80)) &&
+        (!('headquarters' in data) || (data.headquarters is string && data.headquarters.size() <= 200)) &&
+        data.isActive is bool && data.createdAt is timestamp && data.updatedAt is timestamp;
+    }
+
+    match /unions/{unionId} {
+      allow read: if isAuthenticated();
+      allow create: if isAdmin() && isApprovedUser() && isValidUnion(request.resource.data) &&
+        request.resource.data.createdAt == request.time && request.resource.data.updatedAt == request.time;
+      allow update: if isAdmin() && isApprovedUser() && isValidUnion(request.resource.data) &&
+        request.resource.data.createdAt == resource.data.createdAt && request.resource.data.updatedAt == request.time;
+      // Matches the live rule's intent: only Super Admin can delete a Union.
+      allow delete: if isSuperAdmin() && isApprovedUser();
+    }
+
+    // Per-mission license records (Phase 1: record-keeping only, no feature
+    // gating reads this collection). Write access is Super Admin only — a
+    // mission's own Admin must never be able to mark its own license
+    // "active" for free.
+    match /mission_licenses/{missionId} {
+      allow read: if isAuthenticated() && (isAdmin() || userMissionId() == missionId);
+      allow create, update, delete: if isSuperAdmin();
+    }
+
     // Missions collection (new mission-based structure)
     match /missions/{missionId} {
       // Allow anyone to read mission details (needed for registration page)
@@ -449,6 +495,39 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // Admin-authored field definitions for quarterly department reports.
+    // District Pastors need read access to render the dynamic filler;
+    // only admins create/edit/delete a department's fields.
+    match /department_report_templates/{templateId} {
+      allow read: if true;
+      allow create, update, delete: if isAdmin();
+    }
+
+    // Quarterly Department Reports (Kanak-Kanak, Penatalayanan, ...) — submitted
+    // per church by District Pastors. Mirrors financial_reports' access shape.
+    match /quarterly_department_reports/{reportId} {
+      allow read: if isAuthenticated() &&
+                     (isAdmin() ||
+                      (isMissionAdmin() && resource.data.missionId == userMissionId()) ||
+                      (isMissionPresident() && resource.data.missionId == userMissionId()) ||
+                      (isDistrictPastor() && (
+                        resource.data.districtId == userDistrictId() ||
+                        isChurchInUserDistrict(resource.data.churchId)
+                      )) ||
+                      resource.data.submittedBy == request.auth.uid);
+
+      // Deterministic doc IDs mean create and update both happen via the same
+      // form flow (re-submitting overwrites), so they share one condition.
+      allow create, update: if isAuthenticated() && isApprovedUser() &&
+                     (isAdmin() ||
+                      (isDistrictPastor() && (
+                        request.resource.data.districtId == userDistrictId() ||
+                        isChurchInUserDistrict(request.resource.data.churchId)
+                      )));
+
+      allow delete: if isAdmin();
+    }
+
     // Borang B Reports (Monthly Ministerial Reports)
     match /borang_b_reports/{reportId} {
       // Allow list/get operations for different user types
@@ -480,12 +559,12 @@ service cloud.firestore {
                   );
 
       // Authenticated users can create their own reports
-      allow create: if isAuthenticated() &&
+      allow create: if isAuthenticated() && isApprovedUser() &&
                       request.resource.data.userId == request.auth.uid;
 
       // Users can update their own reports
       // Superadmin, MinisterialSecretary, Officer, and Director can update any report
-      allow update: if isAuthenticated() &&
+      allow update: if isAuthenticated() && isApprovedUser() &&
                       (resource.data.userId == request.auth.uid ||
                        isSuperAdmin() ||
                        (isMissionLevelReporter() && resource.data.missionId == userMissionId())) &&
@@ -519,16 +598,16 @@ service cloud.firestore {
                     (resource == null || resource.data.userId == request.auth.uid);
       
       // Users can only create their own activities
-      allow create: if isAuthenticated() && 
+      allow create: if isAuthenticated() && isApprovedUser() &&
                       request.resource.data.userId == request.auth.uid;
-      
+
       // Users can only update their own activities
       // Allow update if: existing userId matches AND (new userId matches OR userId not in update)
-      allow update: if isAuthenticated() && 
+      allow update: if isAuthenticated() && isApprovedUser() &&
                       resource.data.userId == request.auth.uid &&
-                      (!request.resource.data.keys().hasAny(['userId']) || 
+                      (!request.resource.data.keys().hasAny(['userId']) ||
                        request.resource.data.userId == request.auth.uid);
-      
+
       // Users can only delete their own activities
       allow delete: if isAuthenticated() && 
                       resource.data.userId == request.auth.uid;
@@ -541,12 +620,12 @@ service cloud.firestore {
                     (resource == null || resource.data.userId == request.auth.uid);
 
       // Users can only create their own todos
-      allow create: if isAuthenticated() &&
+      allow create: if isAuthenticated() && isApprovedUser() &&
                       request.resource.data.userId == request.auth.uid;
 
       // Users can only update their own todos
       // Allow update if: existing userId matches AND (new userId matches OR userId not in update)
-      allow update: if isAuthenticated() &&
+      allow update: if isAuthenticated() && isApprovedUser() &&
                       resource.data.userId == request.auth.uid &&
                       (!request.resource.data.keys().hasAny(['userId']) ||
                        request.resource.data.userId == request.auth.uid);
@@ -563,16 +642,16 @@ service cloud.firestore {
                     (resource == null || resource.data.userId == request.auth.uid);
       
       // Users can only create their own appointments
-      allow create: if isAuthenticated() && 
+      allow create: if isAuthenticated() && isApprovedUser() &&
                       request.resource.data.userId == request.auth.uid;
-      
+
       // Users can only update their own appointments
       // Allow update if: existing userId matches AND (new userId matches OR userId not in update)
-      allow update: if isAuthenticated() && 
+      allow update: if isAuthenticated() && isApprovedUser() &&
                       resource.data.userId == request.auth.uid &&
-                      (!request.resource.data.keys().hasAny(['userId']) || 
+                      (!request.resource.data.keys().hasAny(['userId']) ||
                        request.resource.data.userId == request.auth.uid);
-      
+
       // Users can only delete their own appointments
       allow delete: if isAuthenticated() && 
                       resource.data.userId == request.auth.uid;
@@ -594,16 +673,16 @@ service cloud.firestore {
                     (resource == null || resource.data.userId == request.auth.uid);
       
       // Users can only create their own events
-      allow create: if isAuthenticated() && 
+      allow create: if isAuthenticated() && isApprovedUser() &&
                       request.resource.data.userId == request.auth.uid;
-      
+
       // Users can only update their own events
       // Allow update if: existing userId matches AND (new userId matches OR userId not in update)
-      allow update: if isAuthenticated() && 
+      allow update: if isAuthenticated() && isApprovedUser() &&
                       resource.data.userId == request.auth.uid &&
-                      (!request.resource.data.keys().hasAny(['userId']) || 
+                      (!request.resource.data.keys().hasAny(['userId']) ||
                        request.resource.data.userId == request.auth.uid);
-      
+
       // Users can only delete their own events
       allow delete: if isAuthenticated() && 
                       resource.data.userId == request.auth.uid;
@@ -651,7 +730,7 @@ service cloud.firestore {
         isDistrictPastor() ||
         isChurchTreasurer()
       );
-      allow create, update: if isAuthenticated() && (
+      allow create, update: if isAuthenticated() && isApprovedUser() && (
         isAdmin() ||
         isMissionAdmin() ||
         isDistrictPastor() ||
