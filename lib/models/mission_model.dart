@@ -8,6 +8,7 @@ class Mission {
   final String? code;
   final String? description;
   final String? logoUrl;
+  final String? unionId; // Parent Union, if assigned to one
   final List<Department>? departments;
   final DateTime? createdAt;
   final DateTime? updatedAt;
@@ -18,6 +19,7 @@ class Mission {
     this.code,
     this.description,
     this.logoUrl,
+    this.unionId,
     this.departments,
     this.createdAt,
     this.updatedAt,
@@ -41,6 +43,7 @@ class Mission {
       code: map['code'],
       description: map['description'],
       logoUrl: map['logoUrl'],
+      unionId: map['unionId'],
       createdAt: createdAt,
       updatedAt: updatedAt,
     );
@@ -52,6 +55,7 @@ class Mission {
       'code': code,
       'description': description,
       'logoUrl': logoUrl,
+      'unionId': unionId,
       'createdAt': createdAt != null
           ? Timestamp.fromDate(createdAt!)
           : FieldValue.serverTimestamp(),
@@ -67,6 +71,7 @@ class Mission {
       'code': code,
       'description': description,
       'logoUrl': logoUrl,
+      'unionId': unionId,
       'createdAt': createdAt?.toIso8601String(),
       'updatedAt': updatedAt?.toIso8601String(),
     };
@@ -80,6 +85,7 @@ class Mission {
       code: map['code'],
       description: map['description'],
       logoUrl: map['logoUrl'],
+      unionId: map['unionId'],
       createdAt: map['createdAt'] != null
           ? DateTime.parse(map['createdAt'])
           : null,
@@ -95,6 +101,7 @@ class Mission {
     String? code,
     String? description,
     String? logoUrl,
+    String? unionId,
     List<Department>? departments,
   }) {
     return Mission(
@@ -103,6 +110,7 @@ class Mission {
       code: code ?? this.code,
       description: description ?? this.description,
       logoUrl: logoUrl ?? this.logoUrl,
+      unionId: unionId ?? this.unionId,
       departments: departments ?? this.departments,
       createdAt: createdAt,
       updatedAt: DateTime.now(),

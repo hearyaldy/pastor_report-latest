@@ -338,6 +338,7 @@ class MissionService {
         'code': mission.code,
         'description': mission.description,
         'logoUrl': mission.logoUrl,
+        'unionId': mission.unionId,
         'updatedAt': FieldValue.serverTimestamp(),
       });
     } catch (e) {

@@ -2,7 +2,9 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:pastor_report/models/mission_model.dart';
+import 'package:pastor_report/models/union_model.dart';
 import 'package:pastor_report/providers/mission_provider.dart';
+import 'package:pastor_report/providers/union_provider.dart';
 import 'package:pastor_report/utils/web_wrapper.dart';
 
 class MissionManagementScreen extends StatefulWidget {
@@ -25,6 +27,7 @@ class _MissionManagementScreenState extends State<MissionManagementScreen> {
           Provider.of<MissionProvider>(context, listen: false);
       // Use cached loading to reduce unnecessary database reads
       missionProvider.loadMissions(forceRefresh: false);
+      Provider.of<UnionProvider>(context, listen: false).loadUnions();
     });
   }
 
@@ -510,6 +513,7 @@ class _MissionManagementScreenState extends State<MissionManagementScreen> {
     final nameController = TextEditingController();
     final codeController = TextEditingController();
     final descriptionController = TextEditingController();
+    String? selectedUnionId;
 
     showModalBottomSheet(
       context: context,
@@ -517,107 +521,152 @@ class _MissionManagementScreenState extends State<MissionManagementScreen> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (context) => Padding(
-        padding: EdgeInsets.only(
-          bottom: MediaQuery.of(context).viewInsets.bottom,
-          left: 16,
-          right: 16,
-          top: 16,
-        ),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text(
-                    'Add New Mission',
-                    style: TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setSheetState) => Padding(
+          padding: EdgeInsets.only(
+            bottom: MediaQuery.of(context).viewInsets.bottom,
+            left: 16,
+            right: 16,
+            top: 16,
+          ),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text(
+                      'Add New Mission',
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.close),
-                    onPressed: () => Navigator.pop(context),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              TextField(
-                controller: nameController,
-                autofocus: false,
-                decoration: const InputDecoration(
-                  labelText: 'Mission Name',
-                  hintText: 'Enter mission name',
-                  border: OutlineInputBorder(),
+                    IconButton(
+                      icon: const Icon(Icons.close),
+                      onPressed: () => Navigator.pop(context),
+                    ),
+                  ],
                 ),
-              ),
-              const SizedBox(height: 16),
-              TextField(
-                controller: codeController,
-                autofocus: false,
-                decoration: const InputDecoration(
-                  labelText: 'Mission Code',
-                  hintText: 'Enter 3-letter code',
-                  border: OutlineInputBorder(),
-                ),
-                maxLength: 3,
-                textCapitalization: TextCapitalization.characters,
-              ),
-              const SizedBox(height: 16),
-              TextField(
-                controller: descriptionController,
-                autofocus: false,
-                decoration: const InputDecoration(
-                  labelText: 'Description',
-                  hintText: 'Enter mission description',
-                  border: OutlineInputBorder(),
-                ),
-                maxLines: 3,
-              ),
-              const SizedBox(height: 24),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  TextButton(
-                    onPressed: () => Navigator.pop(context),
-                    child: const Text('CANCEL'),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: nameController,
+                  autofocus: false,
+                  decoration: const InputDecoration(
+                    labelText: 'Mission Name',
+                    hintText: 'Enter mission name',
+                    border: OutlineInputBorder(),
                   ),
-                  const SizedBox(width: 8),
-                  ElevatedButton(
-                    onPressed: () {
-                      if (nameController.text.isNotEmpty &&
-                          codeController.text.isNotEmpty) {
-                        final mission = Mission(
-                          id: '', // Will be assigned by Firestore
-                          name: nameController.text,
-                          code: codeController.text.toUpperCase(),
-                          description: descriptionController.text,
-                        );
+                ),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: codeController,
+                  autofocus: false,
+                  decoration: const InputDecoration(
+                    labelText: 'Mission Code',
+                    hintText: 'Enter 3-letter code',
+                    border: OutlineInputBorder(),
+                  ),
+                  maxLength: 3,
+                  textCapitalization: TextCapitalization.characters,
+                ),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: descriptionController,
+                  autofocus: false,
+                  decoration: const InputDecoration(
+                    labelText: 'Description',
+                    hintText: 'Enter mission description',
+                    border: OutlineInputBorder(),
+                  ),
+                  maxLines: 3,
+                ),
+                const SizedBox(height: 16),
+                _buildUnionDropdown(
+                  selectedUnionId: selectedUnionId,
+                  onChanged: (value) =>
+                      setSheetState(() => selectedUnionId = value),
+                ),
+                const SizedBox(height: 24),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: const Text('CANCEL'),
+                    ),
+                    const SizedBox(width: 8),
+                    ElevatedButton(
+                      onPressed: () {
+                        if (nameController.text.isNotEmpty &&
+                            codeController.text.isNotEmpty) {
+                          final mission = Mission(
+                            id: '', // Will be assigned by Firestore
+                            name: nameController.text,
+                            code: codeController.text.toUpperCase(),
+                            description: descriptionController.text,
+                            unionId: selectedUnionId,
+                          );
 
-                        Provider.of<MissionProvider>(context, listen: false)
-                            .addMission(mission);
-                        Navigator.pop(context);
-                      } else {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                              content:
-                                  Text('Please fill in all required fields')),
-                        );
-                      }
-                    },
-                    child: const Text('ADD'),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-            ],
+                          Provider.of<MissionProvider>(context, listen: false)
+                              .addMission(mission);
+                          Navigator.pop(context);
+                        } else {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                                content: Text(
+                                    'Please fill in all required fields')),
+                          );
+                        }
+                      },
+                      child: const Text('ADD'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+              ],
+            ),
           ),
         ),
       ),
+    );
+  }
+
+  /// Optional Union picker shared by the add/edit Mission sheets.
+  Widget _buildUnionDropdown({
+    required String? selectedUnionId,
+    required ValueChanged<String?> onChanged,
+  }) {
+    return Consumer<UnionProvider>(
+      builder: (context, unionProvider, child) {
+        final unions = unionProvider.unions;
+        // Guard against a stale selection if the union list changes under us.
+        final value = unions.any((u) => u.id == selectedUnionId)
+            ? selectedUnionId
+            : null;
+        return DropdownButtonFormField<String?>(
+          initialValue: value,
+          decoration: const InputDecoration(
+            labelText: 'Union (optional)',
+            border: OutlineInputBorder(),
+          ),
+          items: [
+            const DropdownMenuItem<String?>(
+              value: null,
+              child: Text('No union'),
+            ),
+            ...unions.map(
+              (union) => DropdownMenuItem<String?>(
+                value: union.id,
+                child: Text(union.name),
+              ),
+            ),
+          ],
+          onChanged: onChanged,
+        );
+      },
     );
   }
 
@@ -626,6 +675,7 @@ class _MissionManagementScreenState extends State<MissionManagementScreen> {
     final codeController = TextEditingController(text: mission.code);
     final descriptionController =
         TextEditingController(text: mission.description ?? '');
+    String? selectedUnionId = mission.unionId;
 
     showModalBottomSheet(
       context: context,
@@ -633,106 +683,115 @@ class _MissionManagementScreenState extends State<MissionManagementScreen> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (context) => Padding(
-        padding: EdgeInsets.only(
-          bottom: MediaQuery.of(context).viewInsets.bottom,
-          left: 16,
-          right: 16,
-          top: 16,
-        ),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text(
-                    'Edit Mission',
-                    style: TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setSheetState) => Padding(
+          padding: EdgeInsets.only(
+            bottom: MediaQuery.of(context).viewInsets.bottom,
+            left: 16,
+            right: 16,
+            top: 16,
+          ),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text(
+                      'Edit Mission',
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.close),
-                    onPressed: () => Navigator.pop(context),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              TextField(
-                controller: nameController,
-                autofocus: false,
-                decoration: const InputDecoration(
-                  labelText: 'Mission Name',
-                  hintText: 'Enter mission name',
-                  border: OutlineInputBorder(),
+                    IconButton(
+                      icon: const Icon(Icons.close),
+                      onPressed: () => Navigator.pop(context),
+                    ),
+                  ],
                 ),
-              ),
-              const SizedBox(height: 16),
-              TextField(
-                controller: codeController,
-                autofocus: false,
-                decoration: const InputDecoration(
-                  labelText: 'Mission Code',
-                  hintText: 'Enter 3-letter code',
-                  border: OutlineInputBorder(),
-                ),
-                maxLength: 3,
-                textCapitalization: TextCapitalization.characters,
-              ),
-              const SizedBox(height: 16),
-              TextField(
-                controller: descriptionController,
-                autofocus: false,
-                decoration: const InputDecoration(
-                  labelText: 'Description',
-                  hintText: 'Enter mission description',
-                  border: OutlineInputBorder(),
-                ),
-                maxLines: 3,
-              ),
-              const SizedBox(height: 24),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  TextButton(
-                    onPressed: () => Navigator.pop(context),
-                    child: const Text('CANCEL'),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: nameController,
+                  autofocus: false,
+                  decoration: const InputDecoration(
+                    labelText: 'Mission Name',
+                    hintText: 'Enter mission name',
+                    border: OutlineInputBorder(),
                   ),
-                  const SizedBox(width: 8),
-                  ElevatedButton(
-                    onPressed: () {
-                      if (nameController.text.isNotEmpty &&
-                          codeController.text.isNotEmpty) {
-                        final updatedMission = Mission(
-                          id: mission.id,
-                          name: nameController.text,
-                          code: codeController.text.toUpperCase(),
-                          description: descriptionController.text,
-                          departments: mission.departments,
-                          createdAt: mission.createdAt,
-                        );
+                ),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: codeController,
+                  autofocus: false,
+                  decoration: const InputDecoration(
+                    labelText: 'Mission Code',
+                    hintText: 'Enter 3-letter code',
+                    border: OutlineInputBorder(),
+                  ),
+                  maxLength: 3,
+                  textCapitalization: TextCapitalization.characters,
+                ),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: descriptionController,
+                  autofocus: false,
+                  decoration: const InputDecoration(
+                    labelText: 'Description',
+                    hintText: 'Enter mission description',
+                    border: OutlineInputBorder(),
+                  ),
+                  maxLines: 3,
+                ),
+                const SizedBox(height: 16),
+                _buildUnionDropdown(
+                  selectedUnionId: selectedUnionId,
+                  onChanged: (value) =>
+                      setSheetState(() => selectedUnionId = value),
+                ),
+                const SizedBox(height: 24),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: const Text('CANCEL'),
+                    ),
+                    const SizedBox(width: 8),
+                    ElevatedButton(
+                      onPressed: () {
+                        if (nameController.text.isNotEmpty &&
+                            codeController.text.isNotEmpty) {
+                          final updatedMission = Mission(
+                            id: mission.id,
+                            name: nameController.text,
+                            code: codeController.text.toUpperCase(),
+                            description: descriptionController.text,
+                            unionId: selectedUnionId,
+                            departments: mission.departments,
+                            createdAt: mission.createdAt,
+                          );
 
-                        Provider.of<MissionProvider>(context, listen: false)
-                            .updateMission(updatedMission);
-                        Navigator.pop(context);
-                      } else {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                              content:
-                                  Text('Please fill in all required fields')),
-                        );
-                      }
-                    },
-                    child: const Text('UPDATE'),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-            ],
+                          Provider.of<MissionProvider>(context, listen: false)
+                              .updateMission(updatedMission);
+                          Navigator.pop(context);
+                        } else {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                                content: Text(
+                                    'Please fill in all required fields')),
+                          );
+                        }
+                      },
+                      child: const Text('UPDATE'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+              ],
+            ),
           ),
         ),
       ),
