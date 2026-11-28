@@ -158,6 +158,30 @@ class UserManagementService {
     }
   }
 
+  // Google sign-in accounts awaiting admin approval, scoped to a mission
+  // (same scoping convention as LocationRequestService.streamPendingByMission).
+  Stream<List<UserModel>> streamPendingApproval(String missionId) {
+    return _firestore
+        .collection('users')
+        .where('mission', isEqualTo: missionId)
+        .where('isApproved', isEqualTo: false)
+        .snapshots()
+        .map((snapshot) =>
+            snapshot.docs.map((doc) => UserModel.fromMap(doc.data(), doc.id)).toList());
+  }
+
+  Future<void> approveUser(String uid, {required String approvedByUid}) async {
+    try {
+      await _firestore.collection('users').doc(uid).update({
+        'isApproved': true,
+        'approvedAt': Timestamp.now(),
+        'approvedBy': approvedByUid,
+      });
+    } catch (e) {
+      throw 'Failed to approve user: $e';
+    }
+  }
+
   // Send password reset email
   Future<void> sendPasswordResetEmail(String email) async {
     try {

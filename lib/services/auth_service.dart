@@ -1,12 +1,14 @@
 // lib/services/auth_service.dart
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:pastor_report/models/user_model.dart';
 import 'package:pastor_report/services/email_domain_service.dart';
 
 class AuthService {
   final FirebaseAuth _auth = FirebaseAuth.instance;
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  bool _googleSignInInitialized = false;
 
   // Get current user
   User? get currentUser => _auth.currentUser;
@@ -39,6 +41,56 @@ class AuthService {
       throw _handleAuthException(e);
     } catch (e) {
       // Re-throw our own string errors unchanged
+      rethrow;
+    }
+  }
+
+  // Sign in with Google. First-time accounts are created as pending
+  // (isApproved: false) and must be approved by an admin before they get
+  // full access; onboardingCompleted/mission start unset, same as a fresh
+  // email/password signup before registration fills them in.
+  Future<UserModel?> signInWithGoogle() async {
+    try {
+      if (!_googleSignInInitialized) {
+        await GoogleSignIn.instance.initialize();
+        _googleSignInInitialized = true;
+      }
+
+      final googleAccount = await GoogleSignIn.instance.authenticate();
+      final idToken = googleAccount.authentication.idToken;
+      if (idToken == null) {
+        throw 'Google sign-in failed: missing ID token';
+      }
+
+      final credential = GoogleAuthProvider.credential(idToken: idToken);
+      final result = await _auth.signInWithCredential(credential);
+      final user = result.user;
+      if (user == null) return null;
+
+      final existing = await getUserData(user.uid);
+      if (existing != null) return existing;
+
+      final userModel = UserModel(
+        uid: user.uid,
+        email: googleAccount.email,
+        displayName: googleAccount.displayName ?? googleAccount.email,
+        userRole: UserRole.user,
+        isApproved: false,
+        onboardingCompleted: false,
+      );
+
+      await _firestore.collection('users').doc(user.uid).set({
+        ...userModel.toMap(),
+        'isApproved': false,
+      });
+
+      return userModel;
+    } on GoogleSignInException catch (e) {
+      if (e.code == GoogleSignInExceptionCode.canceled) return null;
+      throw 'Google sign-in failed: ${e.description ?? e.code}';
+    } on FirebaseAuthException catch (e) {
+      throw _handleAuthException(e);
+    } catch (e) {
       rethrow;
     }
   }
@@ -174,6 +226,7 @@ class AuthService {
     required String uid,
     String? displayName,
     bool? isAdmin,
+    String? mission,
     String? region,
     String? district,
     String? churchId,
@@ -184,6 +237,7 @@ class AuthService {
       Map<String, dynamic> updates = {};
       if (displayName != null) updates['displayName'] = displayName;
       if (isAdmin != null) updates['isAdmin'] = isAdmin;
+      if (mission != null) updates['mission'] = mission;
       if (region != null) updates['region'] = region;
       if (district != null) updates['district'] = district;
       if (churchId != null) updates['churchId'] = churchId;

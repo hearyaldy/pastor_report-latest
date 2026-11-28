@@ -6,6 +6,7 @@ import 'package:pastor_report/screens/dashboard_screen_improved.dart';
 import 'package:pastor_report/screens/profile_screen.dart';
 import 'package:pastor_report/screens/admin_dashboard_improved.dart';
 import 'package:pastor_report/screens/treasurer/treasurer_dashboard.dart';
+import 'package:pastor_report/screens/pending_approval_screen.dart';
 import 'package:pastor_report/utils/theme.dart';
 import 'package:pastor_report/utils/constants.dart';
 import 'package:pastor_report/models/user_model.dart';
@@ -21,8 +22,12 @@ class _MainScreenState extends State<MainScreen> {
   int _currentIndex = 0;
   bool _showDebugInfo = false;
 
+  // A Google sign-in account awaiting admin approval only gets Dashboard
+  // (shown as PendingApprovalScreen) + Profile, regardless of its role.
+  bool _isPendingApproval(UserModel? user) => user != null && !user.isApproved;
+
   bool _hasSpecialTab(UserModel? user) {
-    if (user == null) return false;
+    if (user == null || _isPendingApproval(user)) return false;
     return user.isAdmin ||
         user.userRole == UserRole.missionAdmin ||
         user.userRole == UserRole.districtPastor ||
@@ -31,6 +36,7 @@ class _MainScreenState extends State<MainScreen> {
 
   // "My Mission" tab — only for mission-level roles
   bool _hasMissionTab(UserModel? user) {
+    if (_isPendingApproval(user)) return false;
     if (user == null) return true;
     return user.isAdmin ||
         user.userRole == UserRole.missionAdmin ||
@@ -41,6 +47,7 @@ class _MainScreenState extends State<MainScreen> {
 
   // "My District" tab — only for district pastors
   bool _hasDistrictTab(UserModel? user) {
+    if (_isPendingApproval(user)) return false;
     return user?.userRole == UserRole.districtPastor;
   }
 
@@ -50,12 +57,14 @@ class _MainScreenState extends State<MainScreen> {
     final isChurchTreasurer = user?.userRole == UserRole.churchTreasurer;
 
     final screens = <Widget>[
-      // 0: Dashboard
+      // 0: Dashboard (or the pending-approval notice, while awaiting admin review)
       Stack(
         children: [
-          isChurchTreasurer && !isAdmin
-              ? const TreasurerDashboard()
-              : const ImprovedDashboardScreen(),
+          _isPendingApproval(user)
+              ? const PendingApprovalScreen()
+              : isChurchTreasurer && !isAdmin
+                  ? const TreasurerDashboard()
+                  : const ImprovedDashboardScreen(),
           if (_showDebugInfo && authProvider.isAuthenticated)
             _buildDebugOverlay(authProvider),
         ],

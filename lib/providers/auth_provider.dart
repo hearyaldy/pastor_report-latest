@@ -127,6 +127,22 @@ class AuthProvider with ChangeNotifier {
     }
   }
 
+  // Sign in with Google
+  Future<bool> signInWithGoogle() async {
+    _setLoading(true);
+    _clearError();
+
+    try {
+      _user = await _authService.signInWithGoogle();
+      _setLoading(false);
+      return _user != null;
+    } catch (e) {
+      _setError(e.toString());
+      _setLoading(false);
+      return false;
+    }
+  }
+
   // Resend verification email using the user's credentials
   Future<bool> resendVerificationEmail(String email, String password) async {
     _setLoading(true);
@@ -179,6 +195,14 @@ class AuthProvider with ChangeNotifier {
     if (_user != null) {
       await _loadUserData(_user!.uid);
     }
+  }
+
+  // Set the mission for a first-time Google sign-in account, before
+  // onboarding (which requires a mission to already be assigned).
+  Future<void> updateMission(String missionId) async {
+    if (_user == null) return;
+    await _authService.updateUserProfile(uid: _user!.uid, mission: missionId);
+    await refreshUser();
   }
 
   // Update remember me preference

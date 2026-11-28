@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:pastor_report/providers/auth_provider.dart';
+import 'package:pastor_report/screens/mission_selection_screen.dart';
 import 'package:pastor_report/utils/constants.dart';
 
 class SplashScreen extends StatefulWidget {
@@ -51,6 +52,16 @@ class _SplashScreenState extends State<SplashScreen>
     // Check if user is authenticated and needs onboarding
     if (authProvider.isAuthenticated && authProvider.user != null) {
       final user = authProvider.user!;
+
+      // A first-time Google sign-in account has no mission yet — pick one
+      // before onboarding (which requires it to already be set).
+      if (user.mission == null || user.mission!.isEmpty) {
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(builder: (_) => const MissionSelectionScreen()),
+        );
+        return;
+      }
 
       // Route to onboarding if not yet completed
       if (!user.onboardingCompleted) {

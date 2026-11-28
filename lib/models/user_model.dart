@@ -103,6 +103,9 @@ class UserModel {
   final String? churchId; // For church treasurers - assigned church ID
   final bool isPremium;
   final bool onboardingCompleted;
+  // False only for a Google sign-in account awaiting admin approval.
+  // Absent on legacy/email-password docs, which default to approved.
+  final bool isApproved;
 
   UserModel({
     required this.uid,
@@ -116,6 +119,7 @@ class UserModel {
     this.churchId,
     this.isPremium = false,
     this.onboardingCompleted = false,
+    this.isApproved = true,
   });
 
   // Backward compatibility getters
@@ -128,11 +132,14 @@ class UserModel {
   bool get isDirector => userRole == UserRole.director;
   bool get isEditor => userRole == UserRole.editor;
   bool get isChurchTreasurer => userRole == UserRole.churchTreasurer;
+  bool get isPendingApproval => !isApproved;
   bool get canAccessFinancialReports =>
       userRole == UserRole.churchTreasurer ||
       userRole == UserRole.districtPastor ||
       isAdmin ||
       isSuperAdmin;
+  bool get canAccessDepartmentReports =>
+      userRole == UserRole.districtPastor || isAdmin || isSuperAdmin;
   // Mission-level staff can view all Borang B reports
   bool get canAccessBorangBReports =>
       isMinisterialSecretary || isOfficer || isDirector || isSuperAdmin;
@@ -210,6 +217,7 @@ class UserModel {
       churchId: map['churchId'],
       isPremium: map['isPremium'] ?? false,
       onboardingCompleted: map['onboardingCompleted'] ?? false,
+      isApproved: map['isApproved'] ?? true,
     );
   }
 
@@ -275,6 +283,7 @@ class UserModel {
     String? churchId,
     bool? isPremium,
     bool? onboardingCompleted,
+    bool? isApproved,
   }) {
     return UserModel(
       uid: uid ?? this.uid,
@@ -288,6 +297,7 @@ class UserModel {
       churchId: churchId ?? this.churchId,
       isPremium: isPremium ?? this.isPremium,
       onboardingCompleted: onboardingCompleted ?? this.onboardingCompleted,
+      isApproved: isApproved ?? this.isApproved,
     );
   }
 }

@@ -1,6 +1,9 @@
+import 'package:flutter/foundation.dart'
+    show defaultTargetPlatform, kIsWeb, TargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:pastor_report/providers/auth_provider.dart';
+import 'package:pastor_report/screens/mission_selection_screen.dart';
 import 'package:pastor_report/utils/theme.dart';
 import 'package:pastor_report/utils/constants.dart';
 
@@ -18,6 +21,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   bool _obscurePassword = true;
   bool _rememberMe = false;
   bool _isLoading = false;
+  bool _isGoogleLoading = false;
 
   @override
   void initState() {
@@ -38,6 +42,46 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     _emailController.dispose();
     _passwordController.dispose();
     super.dispose();
+  }
+
+  // After a successful Google sign-in: mission selection (first-time
+  // accounts only), then onboarding, then home. MainScreen itself further
+  // restricts the view if the account is still pending admin approval.
+  Future<void> _signInWithGoogle() async {
+    setState(() => _isGoogleLoading = true);
+
+    final authProvider = Provider.of<AuthProvider>(context, listen: false);
+    final success = await authProvider.signInWithGoogle();
+
+    if (!mounted) return;
+    setState(() => _isGoogleLoading = false);
+
+    if (!success) {
+      final error = authProvider.errorMessage;
+      if (error != null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(error),
+            backgroundColor: AppTheme.error,
+            behavior: SnackBarBehavior.fixed,
+          ),
+        );
+      }
+      // Null error means the user simply canceled the Google chooser.
+      return;
+    }
+
+    final user = authProvider.user!;
+    if (user.mission == null || user.mission!.isEmpty) {
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(builder: (_) => const MissionSelectionScreen()),
+      );
+    } else if (!user.onboardingCompleted) {
+      Navigator.pushReplacementNamed(context, AppConstants.routeOnboarding);
+    } else {
+      Navigator.pushReplacementNamed(context, AppConstants.routeHome);
+    }
   }
 
   Future<void> _signIn() async {
@@ -374,6 +418,30 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                     ],
                   ),
                   const SizedBox(height: 24),
+
+                  // Sign in with Google Button — Android only for now
+                  // (no iOS/Web Firebase OAuth client configured yet).
+                  if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) ...[
+                    SizedBox(
+                      height: 56,
+                      child: OutlinedButton.icon(
+                        onPressed: _isGoogleLoading ? null : _signInWithGoogle,
+                        icon: _isGoogleLoading
+                            ? const SizedBox(
+                                height: 20,
+                                width: 20,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : const Icon(Icons.account_circle_outlined),
+                        label: const Text('Sign in with Google'),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: colorScheme.onSurface,
+                          side: BorderSide(color: theme.dividerColor),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                  ],
 
                   // Create Account Button
                   SizedBox(
