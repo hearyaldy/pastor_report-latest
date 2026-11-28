@@ -762,6 +762,15 @@ class _ImprovedDashboardScreenState extends State<ImprovedDashboardScreen> {
               child: _buildMyMinistryCard(),
             ),
           ),
+          // Quarterly Department Reports Card - District Pastors and admins
+          if (user != null && user.canAccessDepartmentReports)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              child: SizedBox(
+                height: 120,
+                child: _buildQuarterlyReportsCard(),
+              ),
+            ),
         ],
       )),
     );
@@ -1945,6 +1954,76 @@ class _ImprovedDashboardScreenState extends State<ImprovedDashboardScreen> {
           },
         );
       },
+    );
+  }
+
+  Widget _buildQuarterlyReportsCard() {
+    return GestureDetector(
+      onTap: () => Navigator.pushNamed(context, '/quarterly-reports'),
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              Colors.teal[400]!,
+              Colors.teal[600]!,
+            ],
+          ),
+          borderRadius: BorderRadius.circular(16),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.teal.withValues(alpha: 0.3),
+              blurRadius: 10,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.3),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Icon(Icons.assignment_outlined,
+                  color: Theme.of(context).cardColor, size: 32),
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    'Quarterly Department Reports',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                      color: Theme.of(context).cardColor,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  const Text(
+                    'Kanak-Kanak & Penatalayanan',
+                    style: TextStyle(
+                      color: Colors.white70,
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Icon(
+              Icons.arrow_forward_ios,
+              color: Theme.of(context).cardColor,
+              size: 20,
+            ),
+          ],
+        ),
+      ),
     );
   }
 
