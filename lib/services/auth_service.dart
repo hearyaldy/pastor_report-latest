@@ -70,7 +70,30 @@ class AuthService {
       final existing = await getUserData(user.uid);
       if (existing != null) return existing;
 
-      final userModel = UserModel(
+      // Hand-built, not UserModel.toMap(): the users/{userId} create rule
+      // requires uid/level/isActive/createdAt/updatedAt keys and exact
+      // literal values (role=='user', level==1, isActive==false, …) that
+      // toMap()'s computed fields (e.g. role's display-name casing) don't
+      // produce, and server timestamps toMap() can't express either.
+      await _firestore.collection('users').doc(user.uid).set({
+        'uid': user.uid,
+        'email': googleAccount.email,
+        'displayName': googleAccount.displayName ?? googleAccount.email,
+        'userRole': 'user',
+        'role': 'user',
+        'roleTitle': 'User',
+        'level': 1,
+        'isAdmin': false,
+        'isPremium': false,
+        'isActive': false,
+        'approvalStatus': 'pending',
+        'isApproved': false,
+        'onboardingCompleted': false,
+        'createdAt': FieldValue.serverTimestamp(),
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+
+      return UserModel(
         uid: user.uid,
         email: googleAccount.email,
         displayName: googleAccount.displayName ?? googleAccount.email,
@@ -78,13 +101,6 @@ class AuthService {
         isApproved: false,
         onboardingCompleted: false,
       );
-
-      await _firestore.collection('users').doc(user.uid).set({
-        ...userModel.toMap(),
-        'isApproved': false,
-      });
-
-      return userModel;
     } on GoogleSignInException catch (e) {
       if (e.code == GoogleSignInExceptionCode.canceled) return null;
       throw 'Google sign-in failed: ${e.description ?? e.code}';
