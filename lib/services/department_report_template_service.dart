@@ -128,7 +128,7 @@ class DepartmentReportTemplateService {
       steps: [
         TemplateStep(
           id: 'tithe_offerings',
-          title: 'Borang AP — Tithe & Offerings',
+          title: 'Borang AP - Tithe & Offerings',
           fields: [
             TemplateField(
               id: 'months',
@@ -150,7 +150,7 @@ class DepartmentReportTemplateService {
         ),
         TemplateStep(
           id: 'employment',
-          title: 'Borang BP — Employment Breakdown',
+          title: 'Borang BP - Employment Breakdown',
           fields: [
             TemplateField(
                 id: 'employedPermanent',
@@ -166,7 +166,7 @@ class DepartmentReportTemplateService {
         ),
         TemplateStep(
           id: 'activities',
-          title: 'Borang BP — Activities',
+          title: 'Borang BP - Activities',
           fields: [
             TemplateField(id: 'sermonsDelivered', label: 'Sermons Delivered', type: FieldType.number),
             TemplateField(id: 'seminarsHosted', label: 'Seminars Hosted', type: FieldType.number),

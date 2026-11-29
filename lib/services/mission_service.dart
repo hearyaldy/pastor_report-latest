@@ -256,6 +256,19 @@ class MissionService {
       return name;
     }
 
+    // STEP 3.5: Check the in-memory cache getAllMissions() already
+    // populated — covers any mission not in the hardcoded map above (a new
+    // mission, a demo mission, anything created after this map was last
+    // updated) without needing a new entry here every time.
+    if (_cachedMissions != null) {
+      for (final mission in _cachedMissions!) {
+        if (mission.id == missionId) {
+          print('MissionService: Found in missions cache: ${mission.name}');
+          return mission.name;
+        }
+      }
+    }
+
     // STEP 4: If all else fails, fetch from Firestore asynchronously
     // We can't make this method async because it would change the return type
     getMissionByID(missionId).then((mission) {

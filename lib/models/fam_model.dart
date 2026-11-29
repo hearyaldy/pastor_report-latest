@@ -1,6 +1,7 @@
 class FinancialActivityManagement {
   final String id;
   final String reportId;
+  final String churchId;
   final double? buildingFund;
   final double? welfareFund;
   final double? missionFund;
@@ -30,6 +31,7 @@ class FinancialActivityManagement {
   FinancialActivityManagement({
     required this.id,
     required this.reportId,
+    required this.churchId,
     this.buildingFund,
     this.welfareFund,
     this.missionFund,
@@ -94,6 +96,7 @@ class FinancialActivityManagement {
     return FinancialActivityManagement(
       id: map['id'] ?? '',
       reportId: map['reportId'] ?? '',
+      churchId: map['churchId'] ?? '',
       buildingFund: map['buildingFund']?.toDouble(),
       welfareFund: map['welfareFund']?.toDouble(),
       missionFund: map['missionFund']?.toDouble(),
@@ -128,6 +131,7 @@ class FinancialActivityManagement {
     return {
       'id': id,
       'reportId': reportId,
+      'churchId': churchId,
       'buildingFund': buildingFund,
       'welfareFund': welfareFund,
       'missionFund': missionFund,
@@ -159,6 +163,7 @@ class FinancialActivityManagement {
   FinancialActivityManagement copyWith({
     String? id,
     String? reportId,
+    String? churchId,
     double? buildingFund,
     double? welfareFund,
     double? missionFund,
@@ -188,6 +193,7 @@ class FinancialActivityManagement {
     return FinancialActivityManagement(
       id: id ?? this.id,
       reportId: reportId ?? this.reportId,
+      churchId: churchId ?? this.churchId,
       buildingFund: buildingFund ?? this.buildingFund,
       welfareFund: welfareFund ?? this.welfareFund,
       missionFund: missionFund ?? this.missionFund,

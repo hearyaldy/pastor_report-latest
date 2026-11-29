@@ -1,3 +1,4 @@
+import 'package:pastor_report/utils/collection_totals.dart';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:pastor_report/models/financial_report_model.dart';
@@ -44,6 +45,7 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen>
   TabController? _tabController;
 
   List<FinancialReport> _reports = [];
+  int _collectionReviewCount = 0;
   List<Church> _churches = [];
   List<District> _districts = [];
   List<Region> _regions = [];
@@ -147,41 +149,29 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen>
       // Sort regions naturally (1, 2, 3... not 1, 10, 2, 3)
       _regions.sort(_naturalSort);
 
-      // Load reports based on filters and user role - OPTIMIZED
-      if (_selectedChurchId != null) {
-        final report = await _reportService.getReportByChurchAndMonth(
-            _selectedChurchId!, _selectedMonth);
-        _reports = report != null ? [report] : [];
-      } else if (_selectedDistrictId != null) {
-        // Use optimized month query instead of filtering all district reports
-        _reports = await _reportService.getReportsByMonth(
-          _selectedMonth,
-          districtId: _selectedDistrictId,
-        );
-      } else if (user?.userRole == UserRole.districtPastor &&
-          user?.district != null) {
-        // District pastors see reports from their district only - optimized
-        _reports = await _reportService.getReportsByMonth(
-          _selectedMonth,
-          districtId: user!.district,
-        );
-      } else if (user?.userRole == UserRole.churchTreasurer &&
-          user?.churchId != null) {
-        // Church treasurers see only their church report
-        final report = await _reportService.getReportByChurchAndMonth(
-            user!.churchId!, _selectedMonth);
-        _reports = report != null ? [report] : [];
+      // Fetch within the account's scope, choose one church/month record,
+      // validate assignments, then apply the visible filters.
+      if (user?.userRole == UserRole.districtPastor || user?.userRole == UserRole.churchTreasurer) {
+        final copies = await Future.wait(_churches.map((church) => _reportService.getReportsByChurch(church.id)));
+        _reports = copies.expand((items) => items).toList();
       } else {
-        // Admins see all; mission-scoped roles always query within their mission
-        // (_selectedMissionId is pre-set to user.mission for non-admins above).
-        _reports = await _reportService.getReportsByMonth(
-          _selectedMonth,
-          missionId: _selectedMissionId,
-          regionId: _selectedRegionId,
-          districtId: _selectedDistrictId,
-        );
+        _reports = await _reportService.getReportsByMonth(_selectedMonth, missionId: _selectedMissionId);
       }
-
+      final selected = selectCollectionReports(_reports);
+      final prepared = <FinancialReport>[];
+      final reviewIssues = <String>{};
+      for (final mission in _missions.where((mission) => _selectedMissionId == null || mission.id == _selectedMissionId)) {
+        final districtIds = _districts.where((district) => district.missionId == mission.id).map((district) => district.id).toSet();
+        final missionChurches = _churches.where((church) => church.missionId == mission.id || (church.missionId == null && districtIds.contains(church.districtId))).toList();
+        final selection = prepareCollectionReports(selected, missionChurches, _districts.where((district) => districtIds.contains(district.id)).toList(), [mission.id, mission.name]);
+        prepared.addAll(selection.reports);
+        reviewIssues.addAll(selection.issues);
+      }
+      _collectionReviewCount = reviewIssues.length;
+      _reports = prepared.where((report) => report.month.year == _selectedMonth.year && report.month.month == _selectedMonth.month &&
+          (_selectedDistrictId == null || report.districtId == _selectedDistrictId) &&
+          (_selectedChurchId == null || report.churchId == _selectedChurchId) &&
+          (_selectedRegionId == null || report.regionId == _selectedRegionId)).toList();
       _reports.sort((a, b) => b.totalFinancial.compareTo(a.totalFinancial));
     } catch (e) {
       if (mounted) {
@@ -326,12 +316,11 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen>
       );
     }
 
-    final totalTithe = _reports.fold<double>(0, (sum, r) => sum + r.tithe);
-    final totalOfferings =
-        _reports.fold<double>(0, (sum, r) => sum + r.offerings);
-    final totalSpecial =
-        _reports.fold<double>(0, (sum, r) => sum + r.specialOfferings);
-    final grandTotal = totalTithe + totalOfferings + totalSpecial;
+    final totals = collectionTotals(_reports);
+    final totalTithe = totals['tithe']!;
+    final totalOfferings = totals['offerings']!;
+    final totalSpecial = totals['specialOfferings']! + totals['custom']!;
+    final grandTotal = totals['total']!;
 
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
@@ -492,6 +481,8 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen>
                 slivers: [
                   _buildMonthSelector(),
                   _buildFilters(),
+                  if (_collectionReviewCount > 0) SliverToBoxAdapter(child: Padding(padding: const EdgeInsets.all(16), child: Text('Assignment review required: $_collectionReviewCount report(s) excluded.'))),
+                  const SliverToBoxAdapter(child: Padding(padding: EdgeInsets.symmetric(horizontal: 16), child: Text('Approved reports take priority, then submitted, then drafts. Draft-only amounts are provisional.'))),
                   _buildFinancialSummary(
                       totalTithe, totalOfferings, totalSpecial, grandTotal),
                   _buildReportsList(),
@@ -842,7 +833,7 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen>
                 const SizedBox(width: 12),
                 Expanded(
                   child: _buildBreakdownCard(
-                    'Special',
+                    'Special & Custom',
                     special,
                     Icons.card_giftcard,
                     Colors.orange,

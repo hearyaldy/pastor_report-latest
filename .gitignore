@@ -79,3 +79,7 @@ Podfile.lock
 *.ipa
 *.apk
 *.aab
+
+# Demo account credentials - not for version control
+docs/DEMO_ACCOUNTS.md
+docs/DEMO_MISSION_manifest.json

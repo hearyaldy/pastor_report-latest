@@ -23,7 +23,13 @@ service cloud.firestore {
       return isAuthenticated() && (
         currentUserData().isAdmin == true ||
         currentUserData().userRole in ['admin', 'superAdmin'] ||
-        currentUserData().role in ['admin', 'superAdmin', 'Admin', 'Super Admin']
+        currentUserData().role in ['admin', 'superAdmin', 'Admin', 'Super Admin'] ||
+        // union_maum: role added on the companion React app's side, granted
+        // admin-equivalent access across every mission there (not scoped to
+        // a single mission) — mirrored here so the same account behaves
+        // consistently across both apps. Still excluded from mission_licenses
+        // writes, which stay Super-Admin-only regardless of this role.
+        currentUserData().userRole in ['union_maum', 'unionMAUM', 'unionmaum']
       );
     }
 
@@ -271,11 +277,17 @@ service cloud.firestore {
       allow update: if isOwner(userId) &&
                        hasNoProtectedUserChanges();
 
-      // Users can self-update their role to any non-privileged value, both
-      // during initial onboarding AND when updating their profile later.
-      // The truly dangerous flags (isAdmin, isMissionAdmin, isEditor, isPremium)
-      // remain blocked — only admins can set those via the rule below.
+      // Users can self-declare their ministry role (including mission/district-
+      // level roles like missionAdmin/districtPastor) ONLY as part of completing
+      // onboarding — isMissionAdmin()/isDistrictPastor()/isMissionLevelReporter()
+      // below key off this same userRole string, so letting it stay self-settable
+      // forever (not just once at signup) would let any already-onboarded,
+      // already-approved user grant themselves real mission/district-admin data
+      // access at will. The onboarding-time declaration itself is still unverified
+      // (trusted), matching this app's existing signup flow — only the "change it
+      // again, anytime, with no admin review" path is closed here.
       allow update: if isOwner(userId) &&
+                       resource.data.onboardingCompleted != true &&
                        request.resource.data.userRole in [
                          'user', 'churchTreasurer', 'districtPastor',
                          'missionAdmin', 'officer', 'director', 'ministerialSecretary'
@@ -329,8 +341,19 @@ service cloud.firestore {
     // mission's own Admin must never be able to mark its own license
     // "active" for free.
     match /mission_licenses/{missionId} {
+      // Public-safe fields only (plan/status/dates) — shown to every member
+      // of the mission via the dashboard's informational status indicator.
       allow read: if isAuthenticated() && (isAdmin() || userMissionId() == missionId);
       allow create, update, delete: if isSuperAdmin();
+
+      // Billing specifics (amount, currency, notes, setup fee, billing
+      // email) — Admin/Super Admin only. Even a mission's own Mission Admin
+      // must not see these, matching the write restriction's own rationale
+      // above: a mission's own admin is never trusted with its own billing.
+      match /billing/{billingDocId} {
+        allow read: if isAdmin();
+        allow create, update, delete: if isSuperAdmin();
+      }
     }
 
     // Missions collection (new mission-based structure)
@@ -424,9 +447,8 @@ service cloud.firestore {
 
     // Districts collection (organizational structure)
     match /districts/{districtId} {
-      // Allow anyone to read districts (needed for registration and onboarding)
-      // District pastors can read their own district
-      allow read: if true || (isDistrictPastor() && resource.data.id == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.district);
+      // Districts are intentionally public (needed for registration and onboarding).
+      allow read: if true;
 
       // Only admins and mission admins can manage organizational districts.
       allow create: if isAuthenticated() &&
@@ -720,21 +742,26 @@ service cloud.firestore {
                        isMissionScopedAdmin(resource.data.missionId));
     }
 
-    // FAM data — Financial Activity Management form attached to financial reports.
-    // The document has only reportId (no churchId/missionId), so access is gated
-    // on the same roles that can access financial_reports.
+    // FAM data — Financial Activity Management form attached to a financial
+    // report. Local-church-level record-keeping only: a church's own
+    // treasurer (scoped to their own church via churchId), not district
+    // pastors or mission admins — this never feeds into district/mission
+    // reporting. Admin/Super Admin keep oversight access like every other
+    // collection.
     match /fam_data/{famId} {
       allow read: if isAuthenticated() && (
         isAdmin() ||
-        isMissionAdmin() ||
-        isDistrictPastor() ||
-        isChurchTreasurer()
+        (isChurchTreasurer() && isUserChurch(resource.data.churchId))
       );
-      allow create, update: if isAuthenticated() && isApprovedUser() && (
+      allow create: if isAuthenticated() && isApprovedUser() && (
         isAdmin() ||
-        isMissionAdmin() ||
-        isDistrictPastor() ||
-        isChurchTreasurer()
+        (isChurchTreasurer() && isUserChurch(request.resource.data.churchId))
+      );
+      allow update: if isAuthenticated() && isApprovedUser() && (
+        isAdmin() ||
+        (isChurchTreasurer() &&
+          isUserChurch(resource.data.churchId) &&
+          request.resource.data.churchId == resource.data.churchId)
       );
       allow delete: if isAdmin();
     }

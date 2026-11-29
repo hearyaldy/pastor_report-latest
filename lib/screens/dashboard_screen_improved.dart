@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
 import 'package:pastor_report/providers/auth_provider.dart';
+import 'package:pastor_report/providers/mission_license_provider.dart';
+import 'package:pastor_report/widgets/license_status_card.dart';
 import 'package:pastor_report/models/department_model.dart';
 import 'package:pastor_report/models/user_model.dart';
 import 'package:pastor_report/models/todo_model.dart';
@@ -71,6 +73,10 @@ class _ImprovedDashboardScreenState extends State<ImprovedDashboardScreen> {
   void initState() {
     super.initState();
     _loadProfilePicture();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final mission = context.read<AuthProvider>().user?.mission;
+      context.read<MissionLicenseProvider>().listenOwnMission(mission);
+    });
   }
 
   // Load profile picture from local storage
@@ -122,6 +128,25 @@ class _ImprovedDashboardScreenState extends State<ImprovedDashboardScreen> {
 
     return OptimizedDataService.instance
         .streamDepartmentsByMissionId(missionIdOrName);
+  }
+
+  /// Visible to every signed-in mission member, status only (no amount) —
+  /// nothing shows at all if this mission has no license record yet. A
+  /// discreet inline line under the header's name/role, not its own section.
+  Widget _buildLicenseStatusLine(UserModel? user) {
+    if (user == null || user.mission == null || user.mission!.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    return Consumer<MissionLicenseProvider>(
+      builder: (context, licenseProvider, _) {
+        final license = licenseProvider.ownLicense;
+        if (license == null) return const SizedBox.shrink();
+        return Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: LicenseStatusCard(license: license),
+        );
+      },
+    );
   }
 
   @override
@@ -220,7 +245,7 @@ class _ImprovedDashboardScreenState extends State<ImprovedDashboardScreen> {
 
   Widget _buildModernAppBar(UserModel? user) {
     return SliverAppBar(
-      expandedHeight: 160, // Increased from 150 to accommodate content
+      expandedHeight: 184, // Increased to fit the license status line under the role badge
       floating: false,
       pinned: true,
       elevation: 0,
@@ -321,6 +346,7 @@ class _ImprovedDashboardScreenState extends State<ImprovedDashboardScreen> {
                               ),
                               const SizedBox(height: 6),
                               _buildRoleBadge(user),
+                              _buildLicenseStatusLine(user),
                             ],
                           ),
                         ),

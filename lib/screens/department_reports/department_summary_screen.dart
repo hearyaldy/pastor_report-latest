@@ -43,6 +43,7 @@ class _DepartmentSummaryScreenState extends State<DepartmentSummaryScreen> {
   List<QuarterlyDepartmentReport> _reports = [];
   List<Church> _churches = [];
   bool _isLoading = true;
+  String? _loadError;
   String _searchQuery = '';
 
   List<QuarterlyDepartmentReport> get _filteredReports {
@@ -67,26 +68,38 @@ class _DepartmentSummaryScreenState extends State<DepartmentSummaryScreen> {
   }
 
   Future<void> _load() async {
-    final churches = widget.districtId != null
-        ? await ChurchService.instance.getChurchesByDistrict(widget.districtId!)
-        : await ChurchService.instance.getChurchesByMission(widget.missionId!);
-
-    final stream = widget.districtId != null
-        ? _service.streamReportsByDistrict(widget.districtId!, widget.year, widget.quarter)
-        : _service.streamReportsByMission(widget.missionId!, widget.year, widget.quarter);
-
-    if (!mounted) return;
     setState(() {
-      _churches = churches;
-      _isLoading = false;
+      _isLoading = true;
+      _loadError = null;
     });
+    try {
+      final churches = widget.districtId != null
+          ? await ChurchService.instance.getChurchesByDistrict(widget.districtId!)
+          : await ChurchService.instance.getChurchesByMissionId(widget.missionId!);
 
-    _sub = stream.listen((reports) {
+      final stream = widget.districtId != null
+          ? _service.streamReportsByDistrict(widget.districtId!, widget.year, widget.quarter)
+          : _service.streamReportsByMission(widget.missionId!, widget.year, widget.quarter);
+
       if (!mounted) return;
       setState(() {
-        _reports = reports.where((r) => r.departmentKey == widget.template.key).toList();
+        _churches = churches;
+        _isLoading = false;
       });
-    });
+
+      _sub = stream.listen((reports) {
+        if (!mounted) return;
+        setState(() {
+          _reports = reports.where((r) => r.departmentKey == widget.template.key).toList();
+        });
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loadError = 'Failed to load: $e';
+        _isLoading = false;
+      });
+    }
   }
 
   @override
@@ -119,7 +132,21 @@ class _DepartmentSummaryScreenState extends State<DepartmentSummaryScreen> {
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
-          : WebWrapper(
+          : _loadError != null
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(_loadError!, textAlign: TextAlign.center),
+                        const SizedBox(height: 12),
+                        ElevatedButton(onPressed: _load, child: const Text('Retry')),
+                      ],
+                    ),
+                  ),
+                )
+              : WebWrapper(
               child: ListView(
                 padding: const EdgeInsets.all(16),
                 children: [

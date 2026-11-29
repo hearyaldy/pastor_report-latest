@@ -10,6 +10,18 @@ class ChurchService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   final String _collectionName = 'churches';
 
+  // Churches for a mission by its exact document ID — a plain equality
+  // filter (no orderBy), so it needs no composite index, unlike
+  // getChurchesByMission's whereIn+orderBy query below. Assumes churches
+  // store a correct missionId (true since the 2026-11 data normalization).
+  Future<List<Church>> getChurchesByMissionId(String missionId) async {
+    final snapshot =
+        await _firestore.collection(_collectionName).where('missionId', isEqualTo: missionId).get();
+    final churches = snapshot.docs.map((doc) => Church.fromJson(doc.data())).toList();
+    churches.sort((a, b) => a.churchName.compareTo(b.churchName));
+    return churches;
+  }
+
   // Create a new church
   Future<void> createChurch(Church church) async {
     try {

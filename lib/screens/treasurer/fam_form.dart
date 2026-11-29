@@ -181,6 +181,7 @@ class _FAMFormState extends State<FAMForm> {
       final famData = FinancialActivityManagement(
         id: widget.famData?.id ?? _uuid.v4(),
         reportId: widget.report.id,
+        churchId: widget.report.churchId,
         buildingFund: double.tryParse(_buildingFundController.text),
         welfareFund: double.tryParse(_welfareFundController.text),
         missionFund: double.tryParse(_missionFundController.text),

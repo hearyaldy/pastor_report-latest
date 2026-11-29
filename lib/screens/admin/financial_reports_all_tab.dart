@@ -1,3 +1,4 @@
+import 'package:pastor_report/utils/collection_totals.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
@@ -31,6 +32,7 @@ class _FinancialReportsAllTabState extends State<FinancialReportsAllTab> {
   final MissionService _missionService = MissionService.instance;
 
   List<FinancialReport> _allReports = [];
+  int _collectionReviewCount = 0;
   List<Church> _churches = [];
   List<District> _districts = [];
   List<Region> _regions = [];
@@ -111,13 +113,20 @@ class _FinancialReportsAllTabState extends State<FinancialReportsAllTab> {
       // Load ALL reports directly from Firestore.
       // District pastors must query by districtId — a missionId-scoped query
       // violates their Firestore security rule (which checks districtId only).
-      _allReports = await _reportService.getAllReports(
-        missionId: _selectedDistrictId == null ? _selectedMissionId : null,
-        districtId: _selectedDistrictId,
-      );
-
-      debugPrint(
-          '   Total reports loaded from Firestore: ${_allReports.length}');
+      final raw = _selectedDistrictId != null
+          ? await _reportService.streamDistrictCollections(_selectedDistrictId!, _churches.where((church) => church.districtId == _selectedDistrictId).map((church) => church.id).toList()).first
+          : await _reportService.getAllReports(missionId: _selectedMissionId);
+      final selected = selectCollectionReports(raw);
+      final prepared = <FinancialReport>[];
+      final issues = <String>{};
+      for (final mission in _missions.where((mission) => _selectedMissionId == null || mission.id == _selectedMissionId)) {
+        final districtIds = _districts.where((district) => district.missionId == mission.id).map((district) => district.id).toSet();
+        final churchScope = _churches.where((church) => church.missionId == mission.id || (church.missionId == null && districtIds.contains(church.districtId))).toList();
+        final result = prepareCollectionReports(selected, churchScope, _districts.where((district) => districtIds.contains(district.id)).toList(), [mission.id, mission.name]);
+        prepared.addAll(result.reports); issues.addAll(result.issues);
+      }
+      _collectionReviewCount = issues.length;
+      _allReports = prepared.where((report) => _selectedDistrictId == null || report.districtId == _selectedDistrictId).toList();
 
       // Apply search filter
       if (_searchQuery.isNotEmpty) {
@@ -271,6 +280,8 @@ class _FinancialReportsAllTabState extends State<FinancialReportsAllTab> {
 
     return Column(
       children: [
+        if (_collectionReviewCount > 0) Padding(padding: const EdgeInsets.all(16), child: Text('Assignment review required: $_collectionReviewCount report(s) excluded.')),
+        const Padding(padding: EdgeInsets.all(16), child: Text('One report per church/month: approved, submitted, then draft. Draft-only amounts are provisional.')),
         // Filters and Search Bar
         Container(
           padding: const EdgeInsets.all(16),

@@ -383,6 +383,45 @@ class _BorangBScreenState extends State<BorangBScreen> {
     }
   }
 
+  Future<void> _sharePdf() async {
+    if (_currentData == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please save the report first')),
+      );
+      return;
+    }
+
+    setState(() => _isExporting = true);
+
+    try {
+      final authProvider = Provider.of<AuthProvider>(context, listen: false);
+      final user = authProvider.user;
+
+      if (user == null) {
+        throw Exception('User not found');
+      }
+
+      await _exportService.generateAndShareBorangBPdf(
+        borangBData: _currentData!,
+        user: user,
+        month: _selectedMonth,
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error sharing PDF: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isExporting = false);
+      }
+    }
+  }
+
   void _changeMonth(int delta) {
     setState(() {
       _selectedMonth = DateTime(
@@ -454,6 +493,11 @@ class _BorangBScreenState extends State<BorangBScreen> {
                     onPressed: () => _saveData(asSubmission: true),
                     tooltip: 'Submit Report',
                   ),
+                IconButton(
+                  icon: const Icon(Icons.picture_as_pdf),
+                  onPressed: _isExporting ? null : _sharePdf,
+                  tooltip: 'Share as PDF',
+                ),
                 IconButton(
                   icon: const Icon(Icons.file_download),
                   onPressed: _isExporting ? null : _exportReport,

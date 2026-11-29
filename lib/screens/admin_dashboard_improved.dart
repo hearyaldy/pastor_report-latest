@@ -233,7 +233,6 @@ class _ImprovedAdminDashboardState extends State<ImprovedAdminDashboard> {
             slivers: [
               _buildModernAppBar(user),
               _buildQuickStats(),
-              _buildLicenseStatusSection(user),
               _buildManagementGrid(),
               _buildRecentActivitySection(),
               const SliverToBoxAdapter(child: SizedBox(height: 100)),
@@ -249,7 +248,7 @@ class _ImprovedAdminDashboardState extends State<ImprovedAdminDashboard> {
 
   Widget _buildModernAppBar(UserModel? user) {
     return SliverAppBar(
-      expandedHeight: 200,
+      expandedHeight: 220, // Increased to fit the license status line under the name
       pinned: true,
       elevation: 0,
       backgroundColor: AppColors.primaryLight,
@@ -308,6 +307,7 @@ class _ImprovedAdminDashboardState extends State<ImprovedAdminDashboard> {
                                 color: Colors.white70,
                               ),
                             ),
+                            _buildLicenseStatusLine(user),
                           ],
                         ),
                       ),
@@ -721,27 +721,22 @@ class _ImprovedAdminDashboardState extends State<ImprovedAdminDashboard> {
     return tools;
   }
 
-  /// Purely informational (Phase 1 has no feature gating) — shows nothing
-  /// at all if this mission has no license record yet.
-  Widget _buildLicenseStatusSection(UserModel? user) {
+  /// Visible to every signed-in mission member, status only (no amount) —
+  /// nothing shows at all if this mission has no license record yet. A
+  /// discreet inline line under the header's name, not its own section.
+  Widget _buildLicenseStatusLine(UserModel? user) {
     if (user == null || user.mission == null || user.mission!.isEmpty) {
-      return const SliverToBoxAdapter(child: SizedBox.shrink());
+      return const SizedBox.shrink();
     }
-    if (!(user.canManageMissions() || user.userRole == UserRole.missionAdmin)) {
-      return const SliverToBoxAdapter(child: SizedBox.shrink());
-    }
-
-    return SliverToBoxAdapter(
-      child: Consumer<MissionLicenseProvider>(
-        builder: (context, licenseProvider, _) {
-          final license = licenseProvider.ownLicense;
-          if (license == null) return const SizedBox.shrink();
-          return Container(
-            margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-            child: LicenseStatusCard(license: license),
-          );
-        },
-      ),
+    return Consumer<MissionLicenseProvider>(
+      builder: (context, licenseProvider, _) {
+        final license = licenseProvider.ownLicense;
+        if (license == null) return const SizedBox.shrink();
+        return Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: LicenseStatusCard(license: license),
+        );
+      },
     );
   }
 

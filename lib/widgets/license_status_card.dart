@@ -3,8 +3,10 @@ import 'package:flutter/material.dart';
 import 'package:pastor_report/models/mission_license_model.dart';
 
 /// Purely informational — Phase 1 has no feature gating, so this never
-/// disables or hides anything. It just tells a mission's admin what their
-/// license plan/status/expiry currently is.
+/// disables or hides anything. A single discreet line (a status dot plus
+/// "Plan · Status"), meant to sit right under a dashboard header's name/
+/// subtitle rather than as its own card — intentionally low-key since
+/// nothing here is actionable.
 class LicenseStatusCard extends StatelessWidget {
   final MissionLicense license;
 
@@ -12,52 +14,39 @@ class LicenseStatusCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final isHealthy =
         license.status == LicenseStatus.active || license.status == LicenseStatus.trial;
-    final color = isHealthy ? Colors.green.shade700 : Colors.red.shade700;
+    final dotColor = isHealthy ? Colors.greenAccent.shade400 : Colors.redAccent.shade200;
     final days = license.daysUntilExpiry;
 
-    String subtitle;
+    String label;
     if (license.status == LicenseStatus.expired) {
-      subtitle = 'Expired — renewal pending';
-    } else if (days != null) {
-      subtitle = days >= 0 ? 'Expires in $days day(s)' : 'Expired ${-days} day(s) ago';
+      label = '${license.plan.label} · Expired';
+    } else if (days != null && days >= 0 && days <= 14) {
+      label = '${license.plan.label} · Expires in $days day(s)';
     } else {
-      subtitle = 'No expiry date set';
+      label = '${license.plan.label} · ${license.status.label}';
     }
 
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Row(
-          children: [
-            Container(
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(
-                color: color.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Icon(Icons.verified_outlined, color: color),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '${license.plan.label} · ${license.status.label}',
-                    style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(subtitle, style: TextStyle(color: color, fontSize: 13)),
-                ],
-              ),
-            ),
-          ],
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 6,
+          height: 6,
+          decoration: BoxDecoration(color: dotColor, shape: BoxShape.circle),
         ),
-      ),
+        const SizedBox(width: 6),
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: 12,
+            color: Colors.white.withValues(alpha: 0.85),
+            fontWeight: FontWeight.w500,
+          ),
+          overflow: TextOverflow.ellipsis,
+        ),
+      ],
     );
   }
 }

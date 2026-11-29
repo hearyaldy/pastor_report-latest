@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import 'package:pastor_report/providers/auth_provider.dart';
+import 'package:pastor_report/providers/mission_license_provider.dart';
+import 'package:pastor_report/widgets/license_status_card.dart';
 import 'package:pastor_report/models/user_model.dart';
 import 'package:pastor_report/models/church_model.dart';
 import 'package:pastor_report/models/financial_report_model.dart';
@@ -58,6 +60,11 @@ class _TreasurerDashboardState extends State<TreasurerDashboard>
     );
 
     _loadData();
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final mission = context.read<AuthProvider>().user?.mission;
+      context.read<MissionLicenseProvider>().listenOwnMission(mission);
+    });
   }
 
   @override
@@ -291,6 +298,26 @@ class _TreasurerDashboardState extends State<TreasurerDashboard>
     );
   }
 
+  /// Visible to every signed-in mission member, status only (no amount) —
+  /// nothing shows at all if this mission has no license record yet. A
+  /// discreet inline line under the header's church name, not its own section.
+  Widget _buildLicenseStatusLine() {
+    final mission = context.watch<AuthProvider>().user?.mission;
+    if (mission == null || mission.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    return Consumer<MissionLicenseProvider>(
+      builder: (context, licenseProvider, _) {
+        final license = licenseProvider.ownLicense;
+        if (license == null) return const SizedBox.shrink();
+        return Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: LicenseStatusCard(license: license),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -325,7 +352,7 @@ class _TreasurerDashboardState extends State<TreasurerDashboard>
 
   Widget _buildAppBar() {
     return SliverAppBar(
-      expandedHeight: 160,
+      expandedHeight: 184, // Increased to fit the license status line under the church name
       pinned: true,
       elevation: 0,
       backgroundColor: AppColors.primaryLight,
@@ -392,6 +419,7 @@ class _TreasurerDashboardState extends State<TreasurerDashboard>
                                   color: Colors.white70,
                                 ),
                               ),
+                            _buildLicenseStatusLine(),
                           ],
                         ),
                       ),

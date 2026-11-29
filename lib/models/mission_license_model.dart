@@ -46,6 +46,9 @@ class MissionLicense {
   final DateTime? startDate;
   final DateTime? expiresAt;
   final String? notes;
+  final double setupFee;
+  final bool setupFeePaid;
+  final String? billingEmail;
   final DateTime? updatedAt;
   final String? updatedBy;
 
@@ -60,6 +63,9 @@ class MissionLicense {
     this.startDate,
     this.expiresAt,
     this.notes,
+    this.setupFee = 0,
+    this.setupFeePaid = false,
+    this.billingEmail,
     this.updatedAt,
     this.updatedBy,
   });
@@ -76,28 +82,53 @@ class MissionLicense {
       startDate: (map['startDate'] as Timestamp?)?.toDate(),
       expiresAt: (map['expiresAt'] as Timestamp?)?.toDate(),
       notes: map['notes'],
+      setupFee: (map['setupFee'] as num?)?.toDouble() ?? 0,
+      setupFeePaid: map['setupFeePaid'] ?? false,
+      billingEmail: map['billingEmail'],
       updatedAt: (map['updatedAt'] as Timestamp?)?.toDate(),
       updatedBy: map['updatedBy'],
     );
   }
 
-  Map<String, dynamic> toMap() {
+  /// Fields visible to anyone in the mission — drives the informational
+  /// dashboard status card. Stored in the top-level `mission_licenses/{id}`
+  /// doc. Never put amount/email/notes here; see [toBillingMap].
+  Map<String, dynamic> toPublicMap() {
     return {
       'plan': plan.name,
       'status': status.name,
+      'startDate': startDate != null ? Timestamp.fromDate(startDate!) : null,
+      'expiresAt': expiresAt != null ? Timestamp.fromDate(expiresAt!) : null,
+      'updatedAt': FieldValue.serverTimestamp(),
+    };
+  }
+
+  /// Billing-sensitive fields — stored in the `mission_licenses/{id}/billing/details`
+  /// subdocument, which Firestore rules restrict to Admin/Super Admin only
+  /// (not even the mission's own Mission Admin can read it).
+  Map<String, dynamic> toBillingMap() {
+    return {
       'billingCycle': billingCycle,
       'churchCountAtBilling': churchCountAtBilling,
       'monthlyAmount': monthlyAmount,
       'currency': currency,
-      'startDate': startDate != null ? Timestamp.fromDate(startDate!) : null,
-      'expiresAt': expiresAt != null ? Timestamp.fromDate(expiresAt!) : null,
       if (notes != null) 'notes': notes,
+      'setupFee': setupFee,
+      'setupFeePaid': setupFeePaid,
+      if (billingEmail != null) 'billingEmail': billingEmail,
       'updatedAt': FieldValue.serverTimestamp(),
       if (updatedBy != null) 'updatedBy': updatedBy,
     };
   }
 
   int? get daysUntilExpiry => expiresAt?.difference(DateTime.now()).inDays;
+
+  /// [monthlyAmount] holds whatever is actually charged per billing cycle —
+  /// a monthly figure when billingCycle is 'monthly', or the (already
+  /// ~15%-discounted) annual total when billingCycle is 'annual'. The name
+  /// is legacy from before annual billing was added; this getter is the
+  /// one source of truth for "what's actually due this cycle".
+  double get recurringAmountDue => monthlyAmount;
 
   MissionLicense copyWith({
     LicensePlan? plan,
@@ -108,6 +139,9 @@ class MissionLicense {
     DateTime? startDate,
     DateTime? expiresAt,
     String? notes,
+    double? setupFee,
+    bool? setupFeePaid,
+    String? billingEmail,
     String? updatedBy,
   }) {
     return MissionLicense(
@@ -121,19 +155,34 @@ class MissionLicense {
       startDate: startDate ?? this.startDate,
       expiresAt: expiresAt ?? this.expiresAt,
       notes: notes ?? this.notes,
+      setupFee: setupFee ?? this.setupFee,
+      setupFeePaid: setupFeePaid ?? this.setupFeePaid,
+      billingEmail: billingEmail ?? this.billingEmail,
       updatedAt: updatedAt,
       updatedBy: updatedBy ?? this.updatedBy,
     );
   }
 }
 
-/// Rate-per-church pricing with a floor and cap, per the agreed proposal:
-/// Standard RM2/church (floor RM80, cap RM500), Premium RM3.50/church
-/// (floor RM150, cap RM900) — monthly. Purely a suggestion; the admin
-/// screen can always override the amount it prefills.
+/// Rate-per-church pricing with a floor and cap — Standard RM3/church
+/// (floor RM150, cap RM800/mo), Premium RM5/church (floor RM250, cap
+/// RM1,400/mo). Purely a suggestion; the admin screen can always override
+/// the amount it prefills.
 double suggestedMonthlyAmount({required LicensePlan plan, required int churchCount}) {
-  final rate = plan == LicensePlan.premium ? 3.50 : 2.00;
-  final floor = plan == LicensePlan.premium ? 150.0 : 80.0;
-  final cap = plan == LicensePlan.premium ? 900.0 : 500.0;
+  final rate = plan == LicensePlan.premium ? 5.00 : 3.00;
+  final floor = plan == LicensePlan.premium ? 250.0 : 150.0;
+  final cap = plan == LicensePlan.premium ? 1400.0 : 800.0;
   return (churchCount * rate).clamp(floor, cap);
+}
+
+/// Annual billing discount (~15% off 12x the monthly rate).
+double suggestedAnnualAmount({required LicensePlan plan, required int churchCount}) {
+  return suggestedMonthlyAmount(plan: plan, churchCount: churchCount) * 12 * 0.85;
+}
+
+/// One-time onboarding/setup fee — data import, admin setup, training,
+/// security review. Scaled by mission size, not plan tier, since
+/// onboarding effort tracks the amount of data being imported.
+double suggestedSetupFee({required int churchCount}) {
+  return churchCount < 20 ? 1500.0 : 4000.0;
 }

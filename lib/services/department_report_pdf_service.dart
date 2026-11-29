@@ -82,7 +82,7 @@ class DepartmentReportPdfService {
         build: (context) => [
           _brandHeader(
             '${template.name} Report',
-            '${report.churchName} · Q${report.quarter} ${report.year}',
+            '${report.churchName} - Q${report.quarter} ${report.year}',
           ),
           pw.SizedBox(height: 12),
           pw.Text(
@@ -122,7 +122,7 @@ class DepartmentReportPdfService {
         pageFormat: PdfPageFormat.a4,
         margin: const pw.EdgeInsets.all(32),
         build: (context) => [
-          _brandHeader('${template.name} — Summary', 'Q$quarter $year'),
+          _brandHeader('${template.name} - Summary', 'Q$quarter $year'),
           pw.SizedBox(height: 12),
           pw.Text(
             '${aggregate.submittedCount} of ${aggregate.totalChurches} churches submitted',

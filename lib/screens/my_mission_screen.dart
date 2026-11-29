@@ -1,3 +1,4 @@
+import 'package:pastor_report/utils/collection_totals.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -51,6 +52,9 @@ class _MyMissionScreenState extends State<MyMissionScreen> {
   Map<String, double> _borangBFinancialData = {};
   Map<String, double> _ytdFinancialData = {};
   int _totalBorangBReports = 0;
+  int _collectionReviewCount = 0;
+  String _collectionMissionId = '';
+  bool _financeUnavailable = false;
   int _totalDistricts = 0;
   int _totalChurches = 0;
   int _totalStaff = 0;
@@ -123,6 +127,7 @@ class _MyMissionScreenState extends State<MyMissionScreen> {
       _ytdFinancialData = {};
       _borangBFinancialData = {};
       _cachedFinancialReports = [];
+      _financeUnavailable = false;
       _cachedBorangBReports = [];
       _totalDistricts = 0;
       _totalChurches = 0;
@@ -138,7 +143,7 @@ class _MyMissionScreenState extends State<MyMissionScreen> {
     debugPrint('🔄 Refreshing view-level data');
     if (_isLoading) return;
 
-    setState(() => _isLoading = true);
+    setState(() { _isLoading = true; _collectionReviewCount = 0; });
 
     try {
       final authProvider = Provider.of<AuthProvider>(context, listen: false);
@@ -200,11 +205,12 @@ class _MyMissionScreenState extends State<MyMissionScreen> {
       case ViewLevel.district:
         if (_selectedDistrictId == null) return;
         _financialSub = _financialService
-            .streamReportsByDistrict(_selectedDistrictId!)
+            .streamDistrictCollections(_selectedDistrictId!, _allChurches.where((church) => church.districtId == _selectedDistrictId).map((church) => church.id).toList())
             .listen((reports) {
           _cachedFinancialReports = reports;
+          _financeUnavailable = false;
           _aggregateFromCache();
-        }, onError: (e) => debugPrint('❌ Financial stream error: $e'));
+        }, onError: (e) { if (mounted) setState(() => _financeUnavailable = true); debugPrint('Financial stream error: $e'); });
 
         _borangBSub = _borangBService
             .streamReportsByDistrict(_selectedDistrictId!)
@@ -219,8 +225,9 @@ class _MyMissionScreenState extends State<MyMissionScreen> {
             .streamReportsByMission(activeMissionId)
             .listen((reports) {
           _cachedFinancialReports = reports;
+          _financeUnavailable = false;
           _aggregateFromCache();
-        }, onError: (e) => debugPrint('❌ Financial stream error: $e'));
+        }, onError: (e) { if (mounted) setState(() => _financeUnavailable = true); debugPrint('Financial stream error: $e'); });
 
         _borangBSub = _borangBService
             .streamReportsByMission(activeMissionId)
@@ -236,29 +243,43 @@ class _MyMissionScreenState extends State<MyMissionScreen> {
             .streamReportsByChurch(_selectedChurchId!)
             .listen((reports) {
           _cachedFinancialReports = reports;
+          _financeUnavailable = false;
           _aggregateFromCache();
-        }, onError: (e) => debugPrint('❌ Financial stream error: $e'));
+        }, onError: (e) { if (mounted) setState(() => _financeUnavailable = true); debugPrint('Financial stream error: $e'); });
         _cachedBorangBReports = [];
         break;
     }
     debugPrint('🔴 Streams subscribed — view: $_viewLevel');
   }
 
+  List<FinancialReport> _prepareCollections(Iterable<FinancialReport> records) {
+    final missionId = _overrideMissionId ?? _collectionMissionId;
+    final selected = prepareCollectionReports(records, _allChurches, _allDistricts,
+        [missionId, _getMissionNameFromId(missionId)]);
+    if (selected.issues.length > _collectionReviewCount) {
+      _collectionReviewCount = selected.issues.length;
+    }
+    return selected.reports.where((report) => _viewLevel == ViewLevel.mission ||
+        (_viewLevel == ViewLevel.district && report.districtId == _selectedDistrictId) ||
+        (_viewLevel == ViewLevel.church && report.churchId == _selectedChurchId)).toList();
+  }
+
   /// Re-filter and re-aggregate the cached stream data for the selected month.
   /// Called on every stream event and on month change (no new Firestore query needed).
   void _aggregateFromCache() {
     if (!mounted) return;
+    _collectionReviewCount = 0;
     final user = Provider.of<AuthProvider>(context, listen: false).user;
 
     // Monthly filter (Comparison section + Borang B ministry stats)
-    final monthlyFinancial = _cachedFinancialReports
+    final monthlyFinancial = _prepareCollections(_cachedFinancialReports)
         .where((r) =>
             r.month.year == _selectedMonth.year &&
             r.month.month == _selectedMonth.month)
         .toList();
 
     // YTD filter Jan–selectedMonth (Financial Summary)
-    final ytdFinancial = _cachedFinancialReports
+    final ytdFinancial = _prepareCollections(_cachedFinancialReports)
         .where((r) =>
             r.month.year == _selectedMonth.year &&
             r.month.month <= _selectedMonth.month)
@@ -316,13 +337,15 @@ class _MyMissionScreenState extends State<MyMissionScreen> {
         'tithe': trTithe,
         'offerings': trOfferings,
         'specialOfferings': trSpecial,
-        'total': trTithe + trOfferings + trSpecial,
+        'custom': collectionTotals(monthlyFinancial)['custom']!,
+        'total': collectionTotals(monthlyFinancial)['total']!,
       };
       _ytdFinancialData = {
         'tithe': ytdTithe,
         'offerings': ytdOfferings,
         'specialOfferings': ytdSpecial,
-        'total': ytdTithe + ytdOfferings + ytdSpecial,
+        'custom': collectionTotals(ytdFinancial)['custom']!,
+        'total': collectionTotals(ytdFinancial)['total']!,
       };
       _borangBFinancialData = {
         'tithe': borangBTithe,
@@ -392,7 +415,7 @@ class _MyMissionScreenState extends State<MyMissionScreen> {
       return;
     }
 
-    setState(() => _isLoading = true);
+    setState(() { _isLoading = true; _collectionReviewCount = 0; });
     debugPrint('🔄 MyMissionScreen: Set loading state to true');
 
     try {
@@ -419,6 +442,7 @@ class _MyMissionScreenState extends State<MyMissionScreen> {
         return;
       }
 
+      _collectionMissionId = activeMissionId;
       // Set default view level based on user permissions and assignments
       if (!user.isSuperAdmin &&
           !user.canManageMissions() &&
@@ -436,8 +460,8 @@ class _MyMissionScreenState extends State<MyMissionScreen> {
           '📊 Loading data for mission: $missionName ($activeMissionId), View: $_viewLevel, User: ${user.displayName} (${user.userRole.displayName})');
 
       // Load districts and churches based on user permissions and assignments
-      if (user.isSuperAdmin) {
-        // Super admin sees all districts and churches in the mission
+      if (user.isSuperAdmin || user.canManageMissions() || user.isDirector || user.isOfficer || user.isMinisterialSecretary) {
+        // Leadership sees all districts and churches in the mission
         // Load districts and churches in parallel for better performance
         final results = await Future.wait([
           _districtService.getDistrictsByMission(activeMissionId),
@@ -658,6 +682,7 @@ class _MyMissionScreenState extends State<MyMissionScreen> {
       _financialData = results[0] as Map<String, double>;
       _borangBFinancialData = results[1] as Map<String, double>;
       final treasurerReports = results[2] as List<FinancialReport>;
+      _financialData = collectionTotals(_prepareCollections(treasurerReports));
       final borangBReports = results[3] as List<BorangBData>;
 
       // YTD Treasurer aggregate for Financial Summary (Jan–selected month)
@@ -666,7 +691,7 @@ class _MyMissionScreenState extends State<MyMissionScreen> {
       final ytdReports = await _financialService.getReportsByDateRange(
           ytdStart, ytdEnd, missionId: missionId);
       double ytdTithe = 0, ytdOfferings = 0, ytdSpecial = 0;
-      for (final r in ytdReports) {
+      for (final r in _prepareCollections(ytdReports)) {
         ytdTithe += r.tithe;
         ytdOfferings += r.offerings;
         ytdSpecial += r.specialOfferings;
@@ -675,7 +700,8 @@ class _MyMissionScreenState extends State<MyMissionScreen> {
         'tithe': ytdTithe,
         'offerings': ytdOfferings,
         'specialOfferings': ytdSpecial,
-        'total': ytdTithe + ytdOfferings + ytdSpecial,
+        'custom': collectionTotals(_prepareCollections(ytdReports))['custom']!,
+        'total': collectionTotals(_prepareCollections(ytdReports))['total']!,
       };
       debugPrint('✅ MISSION YTD Treasurer (summary, Jan–${_selectedMonth.month}/${_selectedMonth.year}): Total=${(ytdTithe + ytdOfferings + ytdSpecial).toStringAsFixed(2)}');
 
@@ -743,7 +769,7 @@ class _MyMissionScreenState extends State<MyMissionScreen> {
           '📊 Borang B Stats - Baptisms: $_totalBaptisms, Professions: $_totalProfessions, Visitations: $_totalVisitations');
 
       // Analyze church-by-church discrepancies
-      await _analyzeChurchDiscrepancies(treasurerReports, borangBReports);
+      await _analyzeChurchDiscrepancies(_prepareCollections(treasurerReports), borangBReports);
     } catch (e) {
       debugPrint('⚠️ Could not load financial data: $e');
       _financialData = {
@@ -865,11 +891,11 @@ class _MyMissionScreenState extends State<MyMissionScreen> {
         final treasurerTotal = treasurerTithe + treasurerOfferings;
 
         final borangBTotal = borangBReport.tithe + borangBReport.offerings;
-        final totalDifference = (treasurerTotal - borangBTotal).abs();
+        final totalDifference = ((treasurerTotal - borangBTotal) * 100).round().abs() / 100;
 
         // Check individual field differences
-        final titheDifference = (treasurerTithe - borangBReport.tithe).abs();
-        final offeringsDifference = (treasurerOfferings - borangBReport.offerings).abs();
+        final titheDifference = ((treasurerTithe - borangBReport.tithe) * 100).round().abs() / 100;
+        final offeringsDifference = ((treasurerOfferings - borangBReport.offerings) * 100).round().abs() / 100;
 
         // Calculate percentage based on the LARGER value for accuracy
         final largerTotal = treasurerTotal > borangBTotal ? treasurerTotal : borangBTotal;
@@ -1030,9 +1056,11 @@ class _MyMissionScreenState extends State<MyMissionScreen> {
   Future<List<FinancialReport>> _getDistrictFinancialReports() async {
     final user = Provider.of<AuthProvider>(context, listen: false).user;
 
-    final reports = await _financialService.getReportsByMonth(
-        _selectedMonth,
-        districtId: _selectedDistrictId!);
+    final raw = await Future.wait([
+      _financialService.getReportsByMonth(_selectedMonth, districtId: _selectedDistrictId!),
+      ..._allChurches.where((church) => church.districtId == _selectedDistrictId).map((church) => _financialService.getReportsByChurch(church.id)),
+    ]);
+    final reports = _prepareCollections(raw.expand((items) => items)).where((report) => report.month.year == _selectedMonth.year && report.month.month == _selectedMonth.month).toList();
 
     if (reports.isNotEmpty) return reports;
 
@@ -1160,7 +1188,7 @@ class _MyMissionScreenState extends State<MyMissionScreen> {
 
       // Monthly Treasurer aggregates (for Financial Comparison)
       double trTithe = 0, trOfferings = 0, trSpecial = 0;
-      for (final r in treasurerReports) {
+      for (final r in _prepareCollections(treasurerReports)) {
         trTithe += r.tithe;
         trOfferings += r.offerings;
         trSpecial += r.specialOfferings;
@@ -1169,7 +1197,8 @@ class _MyMissionScreenState extends State<MyMissionScreen> {
         'tithe': trTithe,
         'offerings': trOfferings,
         'specialOfferings': trSpecial,
-        'total': trTithe + trOfferings + trSpecial,
+        'custom': collectionTotals(_prepareCollections(treasurerReports))['custom']!,
+        'total': collectionTotals(_prepareCollections(treasurerReports))['total']!,
       };
       debugPrint('✅ DISTRICT Monthly Treasurer (comparison): Tithe=${trTithe.toStringAsFixed(2)}, Total=${(trTithe + trOfferings + trSpecial).toStringAsFixed(2)}');
       debugPrint('✅ DISTRICT Monthly Borang B (comparison): Tithe=${borangBTithe.toStringAsFixed(2)}, Total=${(borangBTithe + borangBOfferings).toStringAsFixed(2)}');
@@ -1192,6 +1221,8 @@ class _MyMissionScreenState extends State<MyMissionScreen> {
       final ytdEnd = DateTime(_selectedMonth.year, _selectedMonth.month + 1, 0, 23, 59, 59);
       List<FinancialReport> ytdReports = await _financialService.getReportsByDateRange(
           ytdStart, ytdEnd, districtId: _selectedDistrictId!);
+      final churchCopies = await Future.wait(_allChurches.where((church) => church.districtId == _selectedDistrictId).map((church) => _financialService.getReportsByChurch(church.id)));
+      ytdReports = _prepareCollections([...ytdReports, ...churchCopies.expand((items) => items)]).where((report) => report.month.year == _selectedMonth.year && report.month.month <= _selectedMonth.month).toList();
 
       if (ytdReports.isEmpty && user?.userRole == UserRole.districtPastor && user?.uid != null) {
         ytdReports = await _financialService.getReportsBySubmitterAndDateRange(
@@ -1202,7 +1233,7 @@ class _MyMissionScreenState extends State<MyMissionScreen> {
       }
 
       double ytdTithe = 0, ytdOfferings = 0, ytdSpecial = 0;
-      for (final r in ytdReports) {
+      for (final r in _prepareCollections(ytdReports)) {
         ytdTithe += r.tithe;
         ytdOfferings += r.offerings;
         ytdSpecial += r.specialOfferings;
@@ -1211,7 +1242,8 @@ class _MyMissionScreenState extends State<MyMissionScreen> {
         'tithe': ytdTithe,
         'offerings': ytdOfferings,
         'specialOfferings': ytdSpecial,
-        'total': ytdTithe + ytdOfferings + ytdSpecial,
+        'custom': collectionTotals(_prepareCollections(ytdReports))['custom']!,
+        'total': collectionTotals(_prepareCollections(ytdReports))['total']!,
       };
       debugPrint('✅ DISTRICT YTD Treasurer (summary, Jan–${_selectedMonth.month}/${_selectedMonth.year}): Total=${(ytdTithe + ytdOfferings + ytdSpecial).toStringAsFixed(2)}');
     } catch (e) {
@@ -1237,10 +1269,8 @@ class _MyMissionScreenState extends State<MyMissionScreen> {
     _totalStaff = 0;
 
     // Check if this church has reported
-    final report = await _financialService.getReportByChurchAndMonth(
-      _selectedChurchId!,
-      _selectedMonth,
-    );
+    final churchReports = _prepareCollections(await _financialService.getReportsByChurch(_selectedChurchId!)).where((report) => report.month.year == _selectedMonth.year && report.month.month == _selectedMonth.month).toList();
+    final report = churchReports.isEmpty ? null : churchReports.first;
     _churchesWithReports = report != null ? 1 : 0;
 
     // Monthly data → Financial Comparison
@@ -1265,7 +1295,7 @@ class _MyMissionScreenState extends State<MyMissionScreen> {
           r.month.month <= _selectedMonth.month).toList();
 
       double ytdTithe = 0, ytdOfferings = 0, ytdSpecial = 0;
-      for (final r in ytdReports) {
+      for (final r in _prepareCollections(ytdReports)) {
         ytdTithe += r.tithe;
         ytdOfferings += r.offerings;
         ytdSpecial += r.specialOfferings;
@@ -1274,7 +1304,8 @@ class _MyMissionScreenState extends State<MyMissionScreen> {
         'tithe': ytdTithe,
         'offerings': ytdOfferings,
         'specialOfferings': ytdSpecial,
-        'total': ytdTithe + ytdOfferings + ytdSpecial,
+        'custom': collectionTotals(_prepareCollections(ytdReports))['custom']!,
+        'total': collectionTotals(_prepareCollections(ytdReports))['total']!,
       };
       debugPrint('✅ CHURCH YTD (Jan–${_selectedMonth.month}/${_selectedMonth.year}): Total=${(ytdTithe + ytdOfferings + ytdSpecial).toStringAsFixed(2)}');
     } catch (e) {
@@ -1419,6 +1450,9 @@ class _MyMissionScreenState extends State<MyMissionScreen> {
                   if (user.userRole == UserRole.districtPastor &&
                       _viewLevel == ViewLevel.district)
                     _buildBorangBStatusCard(),
+                  if (_collectionReviewCount > 0 || _financeUnavailable)
+                    Padding(padding: const EdgeInsets.all(16), child: Text(_financeUnavailable ? 'Finance data unavailable or incomplete. Refresh before relying on totals.' : 'Assignment review required: $_collectionReviewCount collection report(s) excluded.')),
+                  const Padding(padding: EdgeInsets.symmetric(horizontal: 16), child: Text('One report per church/month: approved, submitted, then draft. Draft-only amounts are provisional.')),
                   _buildFinancialSummary(),
                   if (_canViewBorangBComparison(user)) ...[
                     _buildFinancialComparison(),
@@ -2133,7 +2167,7 @@ class _MyMissionScreenState extends State<MyMissionScreen> {
   Widget _buildFinancialSummary() {
     final totalTithe = _ytdFinancialData['tithe'] ?? 0.0;
     final totalOfferings = _ytdFinancialData['offerings'] ?? 0.0;
-    final totalSpecial = _ytdFinancialData['specialOfferings'] ?? 0.0;
+    final totalSpecial = (_ytdFinancialData['specialOfferings'] ?? 0.0) + (_ytdFinancialData['custom'] ?? 0.0);
     final grandTotal = _ytdFinancialData['total'] ?? 0.0;
     final ytdLabel = 'Jan – ${DateFormat('MMM yyyy').format(_selectedMonth)}';
 
@@ -2256,7 +2290,7 @@ class _MyMissionScreenState extends State<MyMissionScreen> {
               const SizedBox(width: 10),
               Expanded(
                 child: _buildModernFinancialCard(
-                  'Special',
+                  'Special & Custom',
                   totalSpecial,
                   Icons.stars,
                   Colors.orange,
@@ -2602,25 +2636,16 @@ class _MyMissionScreenState extends State<MyMissionScreen> {
   Widget _buildFinancialComparison() {
     final treasurerTithe = _financialData['tithe'] ?? 0.0;
     final treasurerOfferings = _financialData['offerings'] ?? 0.0;
-    final treasurerTotal = _financialData['total'] ?? 0.0;
+    final treasurerTotal = treasurerTithe + treasurerOfferings;
 
     final borangBTithe = _borangBFinancialData['tithe'] ?? 0.0;
     final borangBOfferings = _borangBFinancialData['offerings'] ?? 0.0;
     final borangBTotal = _borangBFinancialData['total'] ?? 0.0;
 
-    // Calculate discrepancies
-    final titheDiff = treasurerTithe - borangBTithe;
-    final offeringsDiff = treasurerOfferings - borangBOfferings;
-    final totalDiff = treasurerTotal - borangBTotal;
-
-    // Calculate percentage discrepancies
-    final titheDiscrepancy =
-        borangBTithe > 0 ? ((titheDiff / borangBTithe) * 100).abs() : 0.0;
-    final offeringsDiscrepancy = borangBOfferings > 0
-        ? ((offeringsDiff / borangBOfferings) * 100).abs()
-        : 0.0;
-    final totalDiscrepancy =
-        borangBTotal > 0 ? ((totalDiff / borangBTotal) * 100).abs() : 0.0;
+    // Use like-for-like amounts, one denominator and the reconciliation tolerance.
+    final titheDiscrepancy = collectionDifferencePercent(treasurerTithe, borangBTithe);
+    final offeringsDiscrepancy = collectionDifferencePercent(treasurerOfferings, borangBOfferings);
+    final totalDiscrepancy = collectionDifferencePercent(treasurerTotal, borangBTotal);
 
     return Padding(
       padding: const EdgeInsets.all(16),
@@ -2760,7 +2785,7 @@ class _MyMissionScreenState extends State<MyMissionScreen> {
       double borangBAmount, double discrepancyPercent) {
     final difference = treasurerAmount - borangBAmount;
     final isMatch =
-        difference.abs() < 0.01; // Consider equal if difference < 1 cent
+        collectionAmountsMatch(treasurerAmount, borangBAmount);
 
     return Container(
       padding: const EdgeInsets.all(16),

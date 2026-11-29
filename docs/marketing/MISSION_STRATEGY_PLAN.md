@@ -337,45 +337,46 @@ Then expand into department reports after the mission trusts the system.
 
 ## 8. Pricing Strategy
 
-### Recommended Pilot Pricing
+The license attaches to the mission (the organization), not individual users — one license covers every pastor, treasurer, and admin under that mission. Pricing combines a one-time onboarding fee (real setup labor, scaled by mission size) with a recurring per-church subscription (hosting, maintenance, and support, scaled fairly across missions of very different sizes — a 2-church pilot and a 400-church mission should not pay the same flat rate).
 
-- One-time pilot setup: RM 5,000
-- Monthly pilot support and hosting: RM 1,200/month
-- Pilot duration: 3 months
+### One-Time Onboarding & Setup
 
-Includes:
-
-- Firebase setup guidance
-- Data import
-- Admin setup
-- Training
-- Support during pilot
-- Bug fixes within pilot scope
-
-### Recommended Full Rollout Pricing
-
-- One-time implementation: RM 12,000
-- Monthly maintenance, hosting support, and updates: RM 3,000/month
-- Annual option: RM 32,000/year
+| Mission size | Setup fee |
+|---|---:|
+| Pilot (fewer than 20 churches) | RM 1,500 |
+| Established (20+ churches) | RM 4,000 |
 
 Includes:
 
-- Mission-wide rollout
-- User onboarding support
-- Security rule maintenance
-- Basic support
-- Minor improvements
-- Report export support
+- Firebase production setup and security rules review
+- Data import (missions, regions, districts, churches, staff)
+- Admin account setup
+- Role-based training by job function
+- Support through the first full reporting cycle
+
+### Recurring Subscription
+
+Billed per church in the mission, with a floor (so a tiny pilot still covers baseline support cost) and a cap (so a large mission's bill doesn't scale without limit).
+
+| Plan | Rate per church / month | Floor | Cap (monthly) | Cap (annual, ~15% off) |
+|---|---:|---:|---:|---:|
+| Standard | RM 3.00 | RM 150 | RM 800 (~RM 9,600/yr) | RM 8,160/yr |
+| Premium | RM 5.00 | RM 250 | RM 1,400 (~RM 16,800/yr) | RM 14,280/yr |
+
+Standard includes core reporting (Borang B, pastoral activities, financial/treasurer reporting, admin, events, calendar). Premium adds the Quarterly Department Report builder (Children's Ministry, Stewardship, SSPM, Women's Ministries, and any future department — admin-configurable, no developer work required), PDF/Excel export of those reports, and Union/Mission-level management tools.
+
+Example: a mission the size of Sabah or North Sabah today (260–400 churches) would land at the cap — RM 4,000 setup + RM 800–1,400/month (RM 9,600–16,800/year) depending on plan, versus paying per-church up to that point for smaller missions.
 
 ### Add-On Pricing
 
 | Add-On | Suggested Charge |
 |---|---:|
 | Extra training session | RM 500 to RM 1,000 |
-| Custom report template | RM 1,500 to RM 5,000 |
-| New department module | RM 5,000 to RM 15,000 |
+| Guided setup of a new department report (self-service in-app otherwise) | RM 500 to RM 1,500 |
 | Annual security/data review | RM 2,000 |
 | Dedicated support retainer | RM 1,000 to RM 2,500/month |
+
+Note: earlier versions of this plan priced "new department module" and "custom report template" as bespoke development (RM 5,000–15,000). That's no longer accurate — the in-app Department Report Builder lets a mission admin create and edit a department's report fields themselves, with no developer involvement. The add-on above only covers cases where a mission wants hands-on help configuring it rather than doing it themselves.
 
 ## 9. Communication Strategy
 

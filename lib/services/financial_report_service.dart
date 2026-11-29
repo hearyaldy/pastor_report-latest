@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'package:pastor_report/utils/collection_totals.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 import 'package:pastor_report/models/financial_report_model.dart';
@@ -201,6 +203,30 @@ class FinancialReportService {
             .toList());
   }
 
+  /// Church queries also retrieve conflicting legacy district copies, so the
+  /// selection policy runs before scope filtering. Never publish an incomplete
+  /// initial snapshot as a complete zero.
+  Stream<List<FinancialReport>> streamDistrictCollections(String districtId, List<String> churchIds) {
+    late StreamController<List<FinancialReport>> controller;
+    final subscriptions = <StreamSubscription<List<FinancialReport>>>[];
+    final sources = [streamReportsByDistrict(districtId), ...churchIds.toSet().map(streamReportsByChurch)];
+    final slots = <int, List<FinancialReport>>{};
+    controller = StreamController<List<FinancialReport>>(onListen: () {
+      for (var index = 0; index < sources.length; index++) {
+        final slot = index;
+        subscriptions.add(sources[index].listen((records) {
+          slots[slot] = records;
+          if (slots.length == sources.length && !controller.isClosed) {
+            final byId = <String, FinancialReport>{};
+            for (final records in slots.values) { for (final report in records) { byId[report.id] = report; } }
+            controller.add(byId.values.toList());
+          }
+        }, onError: controller.addError));
+      }
+    }, onCancel: () async { for (final subscription in subscriptions) { await subscription.cancel(); } });
+    return controller.stream;
+  }
+
   /// Update a financial report
   Future<void> updateReport(FinancialReport report) async {
     try {
@@ -265,23 +291,7 @@ class FinancialReportService {
           // Removed status filter to include all reports (draft, submitted, etc.)
           .get();
 
-      double totalTithe = 0.0;
-      double totalOfferings = 0.0;
-      double totalSpecialOfferings = 0.0;
-
-      for (var doc in querySnapshot.docs) {
-        final report = FinancialReport.fromSnapshot(doc);
-        totalTithe += report.tithe;
-        totalOfferings += report.offerings;
-        totalSpecialOfferings += report.specialOfferings;
-      }
-
-      return {
-        'tithe': totalTithe,
-        'offerings': totalOfferings,
-        'specialOfferings': totalSpecialOfferings,
-        'total': totalTithe + totalOfferings + totalSpecialOfferings,
-      };
+      return collectionTotals(querySnapshot.docs.map((doc) => FinancialReport.fromSnapshot(doc)));
     } catch (e) {
       throw Exception('Failed to aggregate district data: $e');
     }
@@ -343,29 +353,7 @@ class FinancialReportService {
         }
       }
 
-      double totalTithe = 0.0;
-      double totalOfferings = 0.0;
-      double totalSpecialOfferings = 0.0;
-
-      for (var doc in querySnapshot.docs) {
-        final report = FinancialReport.fromSnapshot(doc);
-        totalTithe += report.tithe;
-        totalOfferings += report.offerings;
-        totalSpecialOfferings += report.specialOfferings;
-      }
-
-      debugPrint('   💰 Calculated totals:');
-      debugPrint('      Tithe: RM ${totalTithe.toStringAsFixed(2)}');
-      debugPrint('      Offerings: RM ${totalOfferings.toStringAsFixed(2)}');
-      debugPrint('      Special: RM ${totalSpecialOfferings.toStringAsFixed(2)}');
-      debugPrint('      Total: RM ${(totalTithe + totalOfferings + totalSpecialOfferings).toStringAsFixed(2)}');
-
-      return {
-        'tithe': totalTithe,
-        'offerings': totalOfferings,
-        'specialOfferings': totalSpecialOfferings,
-        'total': totalTithe + totalOfferings + totalSpecialOfferings,
-      };
+      return collectionTotals(querySnapshot.docs.map((doc) => FinancialReport.fromSnapshot(doc)));
     } catch (e) {
       debugPrint('❌ Failed to aggregate mission data: $e');
       throw Exception('Failed to aggregate mission data: $e');
