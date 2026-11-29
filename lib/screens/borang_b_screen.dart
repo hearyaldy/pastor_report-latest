@@ -10,6 +10,7 @@ import 'package:pastor_report/services/borang_b_service.dart';
 import 'package:pastor_report/providers/auth_provider.dart';
 import 'package:pastor_report/models/user_model.dart';
 import 'package:pastor_report/utils/constants.dart';
+import 'package:pastor_report/utils/license_gate.dart';
 import 'package:pastor_report/utils/web_wrapper.dart';
 
 class BorangBScreen extends StatefulWidget {
@@ -155,6 +156,12 @@ class _BorangBScreenState extends State<BorangBScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('User not authenticated')),
       );
+      return;
+    }
+
+    // Only gate a genuinely new report (this month has none yet) — editing
+    // an already-loaded report keeps working even on a lapsed license.
+    if (_currentData == null && !await canSubmitNewReport(context)) {
       return;
     }
 

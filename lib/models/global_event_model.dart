@@ -10,6 +10,9 @@ class GlobalEvent {
   final String createdBy;
   final DateTime createdAt;
   final DateTime? updatedAt;
+  // null = app-wide (visible to everyone, Admin/Super Admin authored only).
+  // Set = a single mission's own event (Premium, Mission Admin authored).
+  final String? missionId;
 
   GlobalEvent({
     required this.id,
@@ -20,6 +23,7 @@ class GlobalEvent {
     required this.createdBy,
     required this.createdAt,
     this.updatedAt,
+    this.missionId,
   });
 
   // Convert to JSON for Firestore
@@ -33,6 +37,7 @@ class GlobalEvent {
       'createdBy': createdBy,
       'createdAt': Timestamp.fromDate(createdAt),
       'updatedAt': updatedAt != null ? Timestamp.fromDate(updatedAt!) : null,
+      'missionId': missionId,
     };
   }
 
@@ -52,6 +57,7 @@ class GlobalEvent {
       createdBy: data['createdBy'] as String? ?? '',
       createdAt: (data['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
       updatedAt: (data['updatedAt'] as Timestamp?)?.toDate(),
+      missionId: data['missionId'] as String?,
     );
   }
 
@@ -68,6 +74,7 @@ class GlobalEvent {
       updatedAt: json['updatedAt'] != null
           ? DateTime.parse(json['updatedAt'] as String)
           : null,
+      missionId: json['missionId'] as String?,
     );
   }
 
@@ -81,6 +88,7 @@ class GlobalEvent {
     String? createdBy,
     DateTime? createdAt,
     DateTime? updatedAt,
+    String? missionId,
   }) {
     return GlobalEvent(
       id: id ?? this.id,
@@ -91,6 +99,7 @@ class GlobalEvent {
       createdBy: createdBy ?? this.createdBy,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
+      missionId: missionId ?? this.missionId,
     );
   }
 }

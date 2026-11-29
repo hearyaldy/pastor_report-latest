@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:pastor_report/providers/auth_provider.dart';
+import 'package:pastor_report/providers/mission_license_provider.dart';
 import 'package:pastor_report/screens/my_mission_screen.dart';
 import 'package:pastor_report/screens/dashboard_screen_improved.dart';
 import 'package:pastor_report/screens/profile_screen.dart';
@@ -21,6 +22,25 @@ class MainScreen extends StatefulWidget {
 class _MainScreenState extends State<MainScreen> {
   int _currentIndex = 0;
   bool _showDebugInfo = false;
+
+  // Tracks the mission MissionLicenseProvider is currently listening to, so
+  // this screen (the single root every dashboard is nested under) can
+  // (re-)trigger the listener once per mission change rather than every
+  // dashboard screen duplicating its own listenOwnMission call.
+  bool _licenseListenerStarted = false;
+  String? _licenseListenerMissionId;
+
+  void _syncLicenseListener(String? missionId) {
+    if (_licenseListenerStarted && missionId == _licenseListenerMissionId) {
+      return;
+    }
+    _licenseListenerStarted = true;
+    _licenseListenerMissionId = missionId;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      context.read<MissionLicenseProvider>().listenOwnMission(missionId);
+    });
+  }
 
   // A Google sign-in account awaiting admin approval only gets Dashboard
   // (shown as PendingApprovalScreen) + Profile, regardless of its role.
@@ -80,9 +100,14 @@ class _MainScreenState extends State<MainScreen> {
         ),
       // 2: Profile
       const ProfileScreen(),
-      // 3: Admin / Treasury (only for eligible roles)
+      // 3: Admin / Treasury (only for eligible roles). Mission Admin needs
+      // ImprovedAdminDashboard too — it's where their own Premium-gated
+      // Department Report Templates entry point lives, and TreasurerDashboard
+      // explicitly rejects any non-churchTreasurer viewer.
       if (_hasSpecialTab(user))
-        (isAdmin || user?.userRole == UserRole.districtPastor)
+        (isAdmin ||
+                user?.userRole == UserRole.districtPastor ||
+                user?.userRole == UserRole.missionAdmin)
             ? const ImprovedAdminDashboard()
             : const TreasurerDashboard(),
     ];
@@ -227,6 +252,7 @@ class _MainScreenState extends State<MainScreen> {
       child: Consumer<AuthProvider>(
         builder: (context, authProvider, _) {
           final user = authProvider.user;
+          _syncLicenseListener(user?.mission);
           final screens = _buildScreens(authProvider);
           final safeIndex = _currentIndex.clamp(0, screens.length - 1);
 

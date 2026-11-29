@@ -6,6 +6,7 @@ import 'package:pastor_report/services/borang_b_firestore_service.dart';
 import 'package:pastor_report/services/borang_b_backup_service.dart';
 import 'package:pastor_report/providers/auth_provider.dart';
 import 'package:pastor_report/widgets/borang_b_bottom_sheet.dart';
+import 'package:pastor_report/utils/license_gate.dart';
 import 'package:pastor_report/utils/theme_colors.dart';
 import 'package:pastor_report/utils/web_wrapper.dart';
 
@@ -522,6 +523,11 @@ class _BorangBListScreenState extends State<BorangBListScreen> {
   }
 
   Future<void> _exportToFile(String userId) async {
+    if (!await requiresPremium(context, featureName: 'Bulk export/import')) {
+      return;
+    }
+    if (!mounted) return;
+
     final messenger = ScaffoldMessenger.of(context);
     messenger.showSnackBar(
       const SnackBar(content: Text('Exporting to file...')),
@@ -544,6 +550,11 @@ class _BorangBListScreenState extends State<BorangBListScreen> {
   }
 
   Future<void> _importFromFile() async {
+    if (!await requiresPremium(context, featureName: 'Bulk export/import')) {
+      return;
+    }
+    if (!mounted) return;
+
     final messenger = ScaffoldMessenger.of(context);
     messenger.showSnackBar(
       const SnackBar(content: Text('Importing from file...')),

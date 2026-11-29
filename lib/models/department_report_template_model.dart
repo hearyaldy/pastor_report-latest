@@ -125,6 +125,11 @@ class DepartmentReportTemplate {
   final DateTime? createdAt;
   final DateTime? updatedAt;
   final String? createdBy;
+  // null = the shared/default template (Admin/Super Admin authored, every
+  // mission uses it). Set = one mission's own Premium-gated customization of
+  // that department's form — see DepartmentReportTemplateProvider's
+  // activeTemplatesForMission, which prefers this over the same-key default.
+  final String? missionId;
 
   DepartmentReportTemplate({
     required this.id,
@@ -137,6 +142,7 @@ class DepartmentReportTemplate {
     this.createdAt,
     this.updatedAt,
     this.createdBy,
+    this.missionId,
   });
 
   factory DepartmentReportTemplate.fromMap(Map<String, dynamic> map, String id) {
@@ -154,6 +160,7 @@ class DepartmentReportTemplate {
       createdAt: (map['createdAt'] as Timestamp?)?.toDate(),
       updatedAt: (map['updatedAt'] as Timestamp?)?.toDate(),
       createdBy: map['createdBy'],
+      missionId: map['missionId'],
     );
   }
 
@@ -170,6 +177,7 @@ class DepartmentReportTemplate {
           : FieldValue.serverTimestamp(),
       'updatedAt': FieldValue.serverTimestamp(),
       if (createdBy != null) 'createdBy': createdBy,
+      if (missionId != null) 'missionId': missionId,
     };
   }
 
@@ -195,6 +203,7 @@ class DepartmentReportTemplate {
       createdAt: createdAt,
       updatedAt: DateTime.now(),
       createdBy: createdBy,
+      missionId: missionId,
     );
   }
 }

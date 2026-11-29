@@ -212,9 +212,10 @@ class _QuarterlyReportsScreenState extends State<QuarterlyReportsScreen> {
   }
 
   Widget _buildDepartmentCards(Church church) {
+    final missionId = context.read<AuthProvider>().user?.mission;
     return Consumer<DepartmentReportTemplateProvider>(
       builder: (context, templateProvider, _) {
-        final templates = templateProvider.activeTemplates;
+        final templates = templateProvider.activeTemplatesForMission(missionId);
         if (templateProvider.isLoading && templates.isEmpty) {
           return const Center(child: CircularProgressIndicator());
         }
@@ -361,7 +362,10 @@ class _QuarterlyReportsScreenState extends State<QuarterlyReportsScreen> {
   }
 
   Future<void> _showTemplatePickerForSummary() async {
-    final templates = context.read<DepartmentReportTemplateProvider>().activeTemplates;
+    final missionId = context.read<AuthProvider>().user?.mission;
+    final templates = context
+        .read<DepartmentReportTemplateProvider>()
+        .activeTemplatesForMission(missionId);
     if (templates.isEmpty) return;
 
     final selected = await showModalBottomSheet<DepartmentReportTemplate>(

@@ -8,6 +8,7 @@ import 'package:pastor_report/models/quarterly_department_report_model.dart';
 import 'package:pastor_report/providers/auth_provider.dart';
 import 'package:pastor_report/providers/quarterly_department_report_provider.dart';
 import 'package:pastor_report/utils/app_colors.dart';
+import 'package:pastor_report/utils/license_gate.dart';
 import 'package:pastor_report/utils/web_wrapper.dart';
 
 /// Google-Forms-style filler: one [TemplateStep] per screen, with a
@@ -287,6 +288,12 @@ class _DynamicReportFormScreenState extends State<DynamicReportFormScreen> {
         setState(() {});
       }
       HapticFeedback.lightImpact();
+      return;
+    }
+
+    // Only a genuinely new submission for this period is gated — editing an
+    // existing one keeps working even on a lapsed license.
+    if (widget.existingReport == null && !await canSubmitNewReport(context)) {
       return;
     }
 

@@ -61,10 +61,8 @@ class _ImprovedAdminDashboardState extends State<ImprovedAdminDashboard> {
   void initState() {
     super.initState();
     _loadDashboardData();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final mission = context.read<AuthProvider>().user?.mission;
-      context.read<MissionLicenseProvider>().listenOwnMission(mission);
-    });
+    // Mission license listening is centralized in MainScreen, which wraps
+    // every dashboard — no need to trigger it here too.
   }
 
   Future<void> _loadDashboardData() async {
@@ -512,6 +510,25 @@ class _ImprovedAdminDashboardState extends State<ImprovedAdminDashboard> {
       ));
     }
 
+    // Pending Approvals - Admin/SuperAdmin see every pending Google sign-in;
+    // Mission Admin sees only their own mission's, since
+    // streamPendingApproval() is already mission-scoped by design.
+    if (user.canManageUsers() || user.userRole == UserRole.missionAdmin) {
+      tools.add(_buildManagementCard(
+        'Pending Approvals',
+        'Review Google sign-ins awaiting approval',
+        Icons.person_add_alt_1,
+        Colors.deepOrange,
+        () => showDialog(
+          context: context,
+          builder: (_) => PendingAccountApprovalsDialog(
+            missionId: user.mission ?? '',
+            adminUid: user.uid,
+          ),
+        ),
+      ));
+    }
+
     // Unions - Only Admin and SuperAdmin
     if (user.canManageMissions()) {
       tools.add(_buildManagementCard(
@@ -528,8 +545,10 @@ class _ImprovedAdminDashboardState extends State<ImprovedAdminDashboard> {
       ));
     }
 
-    // Department Report Templates - Only Admin and SuperAdmin
-    if (user.canManageMissions()) {
+    // Department Report Templates - Admin/SuperAdmin manage the shared
+    // defaults; Mission Admin can also reach it for their own mission's
+    // Premium-gated custom templates (see DepartmentTemplateListScreen).
+    if (user.canManageMissions() || user.userRole == UserRole.missionAdmin) {
       tools.add(_buildManagementCard(
         'Department Reports',
         'Configure quarterly report fields',

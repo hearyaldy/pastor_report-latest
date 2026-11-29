@@ -20,6 +20,29 @@ class DepartmentReportTemplateProvider with ChangeNotifier {
       _allTemplates.where((t) => t.isActive).toList();
   bool get isLoading => _isLoading;
 
+  /// Active templates for a given mission's filler, preferring that
+  /// mission's own custom template over the shared default for the same
+  /// department `key` — e.g. a Premium mission's customized Kanak-Kanak
+  /// form replaces the default one, but a mission with no custom template
+  /// for a department just gets the shared default like everyone else.
+  List<DepartmentReportTemplate> activeTemplatesForMission(String? missionId) {
+    final active = activeTemplates;
+    final byKey = <String, DepartmentReportTemplate>{};
+    for (final template in active) {
+      if (template.missionId != null && template.missionId != missionId) {
+        continue; // another mission's own customization — never visible here
+      }
+      final current = byKey[template.key];
+      // A mission-scoped template (missionId == missionId, non-null) always
+      // wins over the shared default (missionId == null) for the same key.
+      if (current == null || current.missionId == null) {
+        byKey[template.key] = template;
+      }
+    }
+    final result = byKey.values.toList()..sort((a, b) => a.order.compareTo(b.order));
+    return result;
+  }
+
   void listenAll() {
     _isLoading = true;
     notifyListeners();

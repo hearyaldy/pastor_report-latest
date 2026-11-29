@@ -40,6 +40,16 @@ function canDeleteUser(callerData, targetData) {
   const callerLevel = roleHierarchy[callerRole] || 0;
   const targetLevel = roleHierarchy[targetRole] || 0;
 
+  // A still-pending Google sign-in can self-declare an elevated role (e.g.
+  // missionAdmin) during onboarding before any admin has reviewed them —
+  // this function uses the Admin SDK and bypasses firestore.rules entirely,
+  // so it must check approval itself rather than relying on the rules'
+  // isApprovedUser(). Matches the Dart/rules default: absent == approved,
+  // only an explicit false means pending.
+  if (callerData.isApproved === false) {
+    return false;
+  }
+
   if (!['superAdmin', 'admin', 'missionAdmin'].includes(callerRole)) {
     return false;
   }

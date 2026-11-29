@@ -5,6 +5,7 @@ import 'package:pastor_report/models/financial_report_model.dart';
 import 'package:pastor_report/services/fam_service.dart';
 import 'package:pastor_report/utils/app_colors.dart';
 import 'package:uuid/uuid.dart';
+import 'package:pastor_report/utils/license_gate.dart';
 import 'package:pastor_report/utils/web_wrapper.dart';
 
 class FAMForm extends StatefulWidget {
@@ -144,6 +145,12 @@ class _FAMFormState extends State<FAMForm> {
   Future<void> _saveFAMData() async {
     if (!_formKey.currentState!.validate()) {
       HapticFeedback.lightImpact();
+      return;
+    }
+
+    // Only a genuinely new FAM record is gated — editing an existing one
+    // keeps working even on a lapsed license.
+    if (widget.famData == null && !await canSubmitNewReport(context)) {
       return;
     }
 

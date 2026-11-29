@@ -8,6 +8,7 @@ import 'package:pastor_report/providers/auth_provider.dart';
 import 'package:pastor_report/models/global_event_model.dart';
 import 'package:pastor_report/models/user_model.dart';
 import 'package:pastor_report/services/global_event_service.dart';
+import 'package:pastor_report/utils/license_gate.dart';
 import 'package:pastor_report/utils/theme_colors.dart';
 import 'package:pastor_report/utils/constants.dart';
 
@@ -870,7 +871,14 @@ class _GlobalEventsManagementScreenState
     }
   }
 
-  void _addEvent(BuildContext context, UserModel user) {
+  void _addEvent(BuildContext context, UserModel user) async {
+    // Only a Mission Admin's own-mission event is Premium-gated — Admin/
+    // Super Admin (who author app-wide events) bypass via canManageUsers().
+    if (!await requiresPremium(context, featureName: 'Mission-wide events')) {
+      return;
+    }
+    if (!context.mounted) return;
+
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -1662,6 +1670,14 @@ class _GlobalEventFormState extends State<_GlobalEventForm> {
                                     widget.event?.createdAt ?? DateTime.now(),
                                 updatedAt:
                                     widget.event?.updatedAt ?? DateTime.now(),
+                                // Preserve on edit; a brand-new event from a
+                                // Mission Admin is scoped to their own
+                                // mission, Admin/Super Admin stay app-wide.
+                                missionId: widget.event?.missionId ??
+                                    (widget.user.userRole ==
+                                            UserRole.missionAdmin
+                                        ? widget.user.mission
+                                        : null),
                               );
                               widget.onSave(event);
                               Navigator.pop(context);

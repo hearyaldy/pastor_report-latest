@@ -60,11 +60,8 @@ class _TreasurerDashboardState extends State<TreasurerDashboard>
     );
 
     _loadData();
-
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final mission = context.read<AuthProvider>().user?.mission;
-      context.read<MissionLicenseProvider>().listenOwnMission(mission);
-    });
+    // Mission license listening is centralized in MainScreen, which wraps
+    // every dashboard — no need to trigger it here too.
   }
 
   @override

@@ -2,10 +2,12 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:pastor_report/models/department_report_template_model.dart';
+import 'package:pastor_report/models/user_model.dart';
 import 'package:pastor_report/providers/auth_provider.dart';
 import 'package:pastor_report/providers/department_report_template_provider.dart';
 import 'package:pastor_report/screens/admin/department_template_editor_screen.dart';
 import 'package:pastor_report/screens/department_reports/department_summary_screen.dart';
+import 'package:pastor_report/utils/license_gate.dart';
 import 'package:pastor_report/utils/theme.dart';
 
 /// Admin screen for managing department report templates — the data that
@@ -32,16 +34,23 @@ class _DepartmentTemplateListScreenState
 
   @override
   Widget build(BuildContext context) {
+    final user = context.watch<AuthProvider>().user;
+    // A Mission Admin reaches this screen too (Premium, for their own
+    // mission's custom departments) — but only Admin/Super Admin manage the
+    // shared global defaults (seeding, editing, deleting them).
+    final isGlobalAdmin = user?.canManageMissions() ?? false;
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Department Report Management'),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.auto_fix_high),
-            tooltip:
-                'Seed default departments (Kanak-Kanak, Penatalayanan, SSPM, Wanita)',
-            onPressed: _seedDefaults,
-          ),
+          if (isGlobalAdmin)
+            IconButton(
+              icon: const Icon(Icons.auto_fix_high),
+              tooltip:
+                  'Seed default departments (Kanak-Kanak, Penatalayanan, SSPM, Wanita)',
+              onPressed: _seedDefaults,
+            ),
         ],
       ),
       body: Consumer<DepartmentReportTemplateProvider>(
@@ -49,7 +58,11 @@ class _DepartmentTemplateListScreenState
           if (provider.isLoading && provider.allTemplates.isEmpty) {
             return const Center(child: CircularProgressIndicator());
           }
-          final templates = provider.allTemplates;
+          final templates = isGlobalAdmin
+              ? provider.allTemplates
+              : provider.allTemplates
+                  .where((t) => t.missionId == null || t.missionId == user?.mission)
+                  .toList();
           if (templates.isEmpty) {
             return Center(
               child: Padding(
@@ -61,11 +74,13 @@ class _DepartmentTemplateListScreenState
                       'No department reports defined yet.',
                       style: TextStyle(fontWeight: FontWeight.w600),
                     ),
-                    const SizedBox(height: 8),
-                    TextButton(
-                      onPressed: _seedDefaults,
-                      child: const Text('Seed default departments'),
-                    ),
+                    if (isGlobalAdmin) ...[
+                      const SizedBox(height: 8),
+                      TextButton(
+                        onPressed: _seedDefaults,
+                        child: const Text('Seed default departments'),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -75,19 +90,22 @@ class _DepartmentTemplateListScreenState
             padding: const EdgeInsets.all(16),
             itemCount: templates.length,
             separatorBuilder: (_, _) => const SizedBox(height: 12),
-            itemBuilder: (context, index) => _buildCard(templates[index]),
+            itemBuilder: (context, index) => _buildCard(
+              templates[index],
+              isGlobalAdmin || templates[index].missionId == user?.mission,
+            ),
           );
         },
       ),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: _showAddTemplateDialog,
+        onPressed: () => _showAddTemplateDialog(isGlobalAdmin, user),
         icon: const Icon(Icons.add),
         label: const Text('Add Department'),
       ),
     );
   }
 
-  Widget _buildCard(DepartmentReportTemplate template) {
+  Widget _buildCard(DepartmentReportTemplate template, bool isOwner) {
     final fieldCount = template.allFields.length;
     return Card(
       child: ListTile(
@@ -100,20 +118,25 @@ class _DepartmentTemplateListScreenState
         title: Text(template.name, style: const TextStyle(fontWeight: FontWeight.bold)),
         subtitle: Text(
           '${template.steps.length} step(s) · $fieldCount field(s)'
-          '${template.isActive ? '' : ' · Inactive'}',
+          '${template.isActive ? '' : ' · Inactive'}'
+          '${template.missionId != null ? ' · Custom' : ''}',
         ),
-        onTap: () => Navigator.push(
-          context,
-          MaterialPageRoute(builder: (_) => DepartmentTemplateEditorScreen(template: template)),
-        ),
+        onTap: isOwner
+            ? () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => DepartmentTemplateEditorScreen(template: template)),
+                )
+            : () => _handleAction('summary', template),
         trailing: PopupMenuButton<String>(
           onSelected: (value) => _handleAction(value, template),
           itemBuilder: (context) => [
-            const PopupMenuItem(value: 'edit', child: Text('Edit fields')),
-            PopupMenuItem(
-                value: 'toggle', child: Text(template.isActive ? 'Deactivate' : 'Activate')),
+            if (isOwner) ...[
+              const PopupMenuItem(value: 'edit', child: Text('Edit fields')),
+              PopupMenuItem(
+                  value: 'toggle', child: Text(template.isActive ? 'Deactivate' : 'Activate')),
+            ],
             const PopupMenuItem(value: 'summary', child: Text('View submissions summary')),
-            const PopupMenuItem(value: 'delete', child: Text('Delete')),
+            if (isOwner) const PopupMenuItem(value: 'delete', child: Text('Delete')),
           ],
         ),
       ),
@@ -185,7 +208,13 @@ class _DepartmentTemplateListScreenState
     );
   }
 
-  Future<void> _showAddTemplateDialog() async {
+  Future<void> _showAddTemplateDialog(bool isGlobalAdmin, UserModel? user) async {
+    if (!isGlobalAdmin &&
+        !await requiresPremium(context, featureName: 'Custom department report templates')) {
+      return;
+    }
+    if (!mounted) return;
+
     final nameController = TextEditingController();
     final keyController = TextEditingController();
 
@@ -247,7 +276,6 @@ class _DepartmentTemplateListScreenState
                       return;
                     }
                     final provider = context.read<DepartmentReportTemplateProvider>();
-                    final uid = context.read<AuthProvider>().user?.uid;
                     final order = provider.allTemplates.length;
                     await provider.addTemplate(DepartmentReportTemplate(
                       id: '',
@@ -255,7 +283,8 @@ class _DepartmentTemplateListScreenState
                       name: nameController.text.trim(),
                       isActive: false, // stays hidden from District Pastors until it has fields
                       order: order,
-                      createdBy: uid,
+                      createdBy: user?.uid,
+                      missionId: isGlobalAdmin ? null : user?.mission,
                     ));
                     if (context.mounted) Navigator.pop(context, true);
                   },

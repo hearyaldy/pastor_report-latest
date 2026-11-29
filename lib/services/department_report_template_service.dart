@@ -46,6 +46,7 @@ class DepartmentReportTemplateService {
       'order': template.order,
       'steps': template.steps.map((s) => s.toMap()).toList(),
       'updatedAt': FieldValue.serverTimestamp(),
+      'missionId': template.missionId,
     });
   }
 

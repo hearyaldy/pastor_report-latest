@@ -7,6 +7,7 @@ import 'package:pastor_report/services/financial_report_service.dart';
 import 'package:pastor_report/utils/app_colors.dart';
 import 'package:provider/provider.dart';
 import 'package:pastor_report/providers/auth_provider.dart';
+import 'package:pastor_report/utils/license_gate.dart';
 import 'package:pastor_report/utils/web_wrapper.dart';
 
 class FinancialReportForm extends StatefulWidget {
@@ -104,6 +105,12 @@ class _FinancialReportFormState extends State<FinancialReportForm> {
           ),
         );
       }
+      return;
+    }
+
+    // Only a genuinely new report is gated — editing an existing one keeps
+    // working even on a lapsed license.
+    if (widget.isNewReport && !await canSubmitNewReport(context)) {
       return;
     }
 
