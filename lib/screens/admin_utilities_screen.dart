@@ -18,10 +18,10 @@ import 'package:pastor_report/utils/data_import_util.dart';
 import 'package:pastor_report/utils/update_staff_regions_districts_util.dart';
 import 'package:pastor_report/utils/staff_data_fixer.dart';
 import 'package:pastor_report/utils/web_wrapper.dart';
+import 'package:pastor_report/screens/pending_account_approvals_screen.dart';
 import 'package:pastor_report/services/email_domain_service.dart';
 import 'package:pastor_report/services/location_request_service.dart';
 import 'package:pastor_report/models/location_request_model.dart';
-import 'package:pastor_report/services/user_management_service.dart';
 
 class AdminUtilitiesScreen extends StatelessWidget {
   const AdminUtilitiesScreen({super.key});
@@ -1891,11 +1891,13 @@ class AdminUtilitiesScreen extends StatelessWidget {
                 onTap: () {
                   final user =
                       Provider.of<AuthProvider>(context, listen: false).user;
-                  showDialog(
-                    context: context,
-                    builder: (_) => PendingAccountApprovalsDialog(
-                      missionId: user?.mission ?? '',
-                      adminUid: user?.uid ?? '',
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => PendingAccountApprovalsScreen(
+                        missionId: user?.mission ?? '',
+                        adminUid: user?.uid ?? '',
+                      ),
                     ),
                   );
                 },
@@ -2360,151 +2362,6 @@ class LocationRequestsDialog extends StatelessWidget {
                             );
                           }
                         },
-                      ),
-                    ],
-                  ),
-                );
-              },
-            );
-          },
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Close'),
-        ),
-      ],
-    );
-  }
-}
-
-class PendingAccountApprovalsDialog extends StatelessWidget {
-  final String missionId;
-  final String adminUid;
-
-  const PendingAccountApprovalsDialog({
-    super.key,
-    required this.missionId,
-    required this.adminUid,
-  });
-
-  Future<void> _reject(BuildContext context, UserModel user) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Reject Account'),
-        content: Text(
-          'Reject ${user.displayName} (${user.email})? This permanently '
-          'deletes their account data from the app.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(context, true),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.red,
-              foregroundColor: Colors.white,
-            ),
-            child: const Text('Reject'),
-          ),
-        ],
-      ),
-    );
-
-    if (confirmed != true) return;
-
-    try {
-      await UserManagementService().deleteUser(user.uid);
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('${user.displayName} rejected.')),
-        );
-      }
-    } catch (e) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error: $e'), backgroundColor: Colors.red),
-        );
-      }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Row(
-        children: [
-          Icon(Icons.person_add_alt_1, color: Colors.teal),
-          SizedBox(width: 8),
-          Text('Pending Account Approvals'),
-        ],
-      ),
-      content: SizedBox(
-        width: double.maxFinite,
-        child: StreamBuilder<List<UserModel>>(
-          stream: UserManagementService().streamPendingApproval(missionId),
-          builder: (context, snapshot) {
-            if (snapshot.connectionState == ConnectionState.waiting) {
-              return const Center(child: CircularProgressIndicator());
-            }
-            final pending = snapshot.data ?? [];
-            if (pending.isEmpty) {
-              return const Padding(
-                padding: EdgeInsets.symmetric(vertical: 24),
-                child: Center(child: Text('No pending accounts')),
-              );
-            }
-            return ListView.separated(
-              shrinkWrap: true,
-              itemCount: pending.length,
-              separatorBuilder: (_, _) => const Divider(height: 1),
-              itemBuilder: (context, index) {
-                final user = pending[index];
-                return ListTile(
-                  leading: CircleAvatar(
-                    backgroundColor: Colors.teal.shade100,
-                    child: Icon(Icons.person, size: 18, color: Colors.teal.shade700),
-                  ),
-                  title: Text(user.displayName,
-                      style: const TextStyle(fontWeight: FontWeight.bold)),
-                  subtitle: Text(user.email),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      IconButton(
-                        tooltip: 'Approve',
-                        icon: const Icon(Icons.check_circle, color: Colors.green),
-                        onPressed: () async {
-                          try {
-                            await UserManagementService()
-                                .approveUser(user.uid, approvedByUid: adminUid);
-                            if (context.mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text('${user.displayName} approved.'),
-                                  backgroundColor: Colors.green,
-                                ),
-                              );
-                            }
-                          } catch (e) {
-                            if (context.mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                    content: Text('Error: $e'),
-                                    backgroundColor: Colors.red),
-                              );
-                            }
-                          }
-                        },
-                      ),
-                      IconButton(
-                        tooltip: 'Reject',
-                        icon: const Icon(Icons.cancel, color: Colors.red),
-                        onPressed: () => _reject(context, user),
                       ),
                     ],
                   ),

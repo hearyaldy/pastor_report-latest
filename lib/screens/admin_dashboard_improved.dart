@@ -22,6 +22,7 @@ import 'package:pastor_report/screens/region_management_screen.dart';
 import 'package:pastor_report/screens/district_management_screen.dart';
 import 'package:pastor_report/screens/department_management_screen.dart';
 import 'package:pastor_report/screens/user_management_screen.dart';
+import 'package:pastor_report/screens/pending_account_approvals_screen.dart';
 import 'package:pastor_report/screens/staff_management_screen.dart';
 import 'package:pastor_report/services/mission_service.dart';
 import 'package:pastor_report/models/mission_model.dart';
@@ -519,11 +520,13 @@ class _ImprovedAdminDashboardState extends State<ImprovedAdminDashboard> {
         'Review Google sign-ins awaiting approval',
         Icons.person_add_alt_1,
         Colors.deepOrange,
-        () => showDialog(
-          context: context,
-          builder: (_) => PendingAccountApprovalsDialog(
-            missionId: user.mission ?? '',
-            adminUid: user.uid,
+        () => Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => PendingAccountApprovalsScreen(
+              missionId: user.mission ?? '',
+              adminUid: user.uid,
+            ),
           ),
         ),
       ));
