@@ -7,6 +7,7 @@ import 'package:pastor_report/screens/dashboard_screen_improved.dart';
 import 'package:pastor_report/screens/profile_screen.dart';
 import 'package:pastor_report/screens/admin_dashboard_improved.dart';
 import 'package:pastor_report/screens/treasurer/treasurer_dashboard.dart';
+import 'package:pastor_report/screens/treasurer/treasurer_ledger_tab.dart';
 import 'package:pastor_report/screens/pending_approval_screen.dart';
 import 'package:pastor_report/utils/theme.dart';
 import 'package:pastor_report/utils/constants.dart';
@@ -98,18 +99,21 @@ class _MainScreenState extends State<MainScreen> {
               _buildDebugOverlay(authProvider),
           ],
         ),
-      // 2: Profile
-      const ProfileScreen(),
-      // 3: Admin / Treasury (only for eligible roles). Mission Admin needs
+      // 2: Admin / Ledger (only for eligible roles, placed before Profile so
+      // it sits in the middle of the nav bar). Mission Admin needs
       // ImprovedAdminDashboard too — it's where their own Premium-gated
-      // Department Report Templates entry point lives, and TreasurerDashboard
-      // explicitly rejects any non-churchTreasurer viewer.
+      // Department Report Templates entry point lives. Church treasurers no
+      // longer submit Borang B; they record a transaction per Sabbath, so
+      // this tab is the ledger itself, distinct from the Dashboard tab
+      // (which also shows TreasurerDashboard, the monthly summary).
       if (_hasSpecialTab(user))
         (isAdmin ||
                 user?.userRole == UserRole.districtPastor ||
                 user?.userRole == UserRole.missionAdmin)
             ? const ImprovedAdminDashboard()
-            : const TreasurerDashboard(),
+            : const TreasurerLedgerTab(),
+      // 3: Profile — always last.
+      const ProfileScreen(),
     ];
     return screens;
   }
@@ -282,17 +286,17 @@ class _MainScreenState extends State<MainScreen> {
           final specialItem = _hasSpecialTab(user)
               ? BottomNavigationBarItem(
                   icon: user?.userRole == UserRole.churchTreasurer
-                      ? const Icon(Icons.account_balance_wallet_outlined)
+                      ? const Icon(Icons.receipt_long_outlined)
                       : user?.userRole == UserRole.districtPastor
                           ? const Icon(Icons.description_outlined)
                           : const Icon(Icons.admin_panel_settings_outlined),
                   activeIcon: user?.userRole == UserRole.churchTreasurer
-                      ? const Icon(Icons.account_balance_wallet)
+                      ? const Icon(Icons.receipt_long)
                       : user?.userRole == UserRole.districtPastor
                           ? const Icon(Icons.description)
                           : const Icon(Icons.admin_panel_settings),
                   label: user?.userRole == UserRole.churchTreasurer
-                      ? 'Treasury'
+                      ? 'Ledger'
                       : user?.userRole == UserRole.districtPastor
                           ? 'Reports'
                           : 'Admin',
@@ -303,8 +307,8 @@ class _MainScreenState extends State<MainScreen> {
             dashboardItem,
             if (_hasMissionTab(user) || _hasDistrictTab(user))
               missionOrDistrictItem,
-            profileItem,
             if (specialItem != null) specialItem,
+            profileItem,
           ];
 
           // Rail destinations mirror nav items
@@ -324,29 +328,29 @@ class _MainScreenState extends State<MainScreen> {
                     : const Icon(Icons.business),
                 label: Text(isDistrictPastor ? 'My District' : 'My Mission'),
               ),
+            if (_hasSpecialTab(user))
+              NavigationRailDestination(
+                icon: user?.userRole == UserRole.churchTreasurer
+                    ? const Icon(Icons.receipt_long_outlined)
+                    : user?.userRole == UserRole.districtPastor
+                        ? const Icon(Icons.description_outlined)
+                        : const Icon(Icons.admin_panel_settings_outlined),
+                selectedIcon: user?.userRole == UserRole.churchTreasurer
+                    ? const Icon(Icons.receipt_long)
+                    : user?.userRole == UserRole.districtPastor
+                        ? const Icon(Icons.description)
+                        : const Icon(Icons.admin_panel_settings),
+                label: Text(user?.userRole == UserRole.churchTreasurer
+                    ? 'Ledger'
+                    : user?.userRole == UserRole.districtPastor
+                        ? 'Reports'
+                        : 'Admin'),
+              ),
             const NavigationRailDestination(
               icon: Icon(Icons.person_outline),
               selectedIcon: Icon(Icons.person),
               label: Text('Profile'),
             ),
-            if (_hasSpecialTab(user))
-              NavigationRailDestination(
-                icon: user?.userRole == UserRole.churchTreasurer
-                    ? const Icon(Icons.account_balance_wallet_outlined)
-                    : user?.userRole == UserRole.districtPastor
-                        ? const Icon(Icons.description_outlined)
-                        : const Icon(Icons.admin_panel_settings_outlined),
-                selectedIcon: user?.userRole == UserRole.churchTreasurer
-                    ? const Icon(Icons.account_balance_wallet)
-                    : user?.userRole == UserRole.districtPastor
-                        ? const Icon(Icons.description)
-                        : const Icon(Icons.admin_panel_settings),
-                label: Text(user?.userRole == UserRole.churchTreasurer
-                    ? 'Treasury'
-                    : user?.userRole == UserRole.districtPastor
-                        ? 'Reports'
-                        : 'Admin'),
-              ),
           ];
 
           return LayoutBuilder(

@@ -9,7 +9,7 @@ import 'package:pastor_report/models/church_model.dart';
 import 'package:pastor_report/models/financial_report_model.dart';
 import 'package:pastor_report/services/church_service.dart';
 import 'package:pastor_report/services/financial_report_service.dart';
-import 'package:pastor_report/screens/treasurer/financial_report_form.dart';
+import 'package:pastor_report/screens/treasurer/ledger_history_screen.dart';
 import 'package:pastor_report/screens/treasurer/export_report_screen.dart';
 import 'package:pastor_report/utils/app_colors.dart';
 import 'package:pastor_report/utils/web_wrapper.dart';
@@ -121,17 +121,24 @@ class _TreasurerDashboardState extends State<TreasurerDashboard>
 
       _userChurch = church;
 
+      debugPrint('🔍 DASHBOARD DEBUG churchId=${church.id} districtId=${church.districtId} '
+          'selectedMonth=${_selectedMonth.toIso8601String()}');
+
       // Load financial reports for this church
       final reports = await _reportService.getReportsByChurch(
         _userChurch!.id,
         districtId: _userChurch!.districtId,
       );
 
+      debugPrint('🔍 DASHBOARD DEBUG fetched ${reports.length} report(s): '
+          '${reports.map((r) => '[${r.id} month=${r.month.toIso8601String()} status=${r.status} tithe=${r.tithe} offerings=${r.offerings}]').join(', ')}');
+
       setState(() {
         _reports = reports;
         _isLoading = false;
       });
     } catch (e) {
+      debugPrint('❌ DASHBOARD DEBUG failed to load: $e');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Error loading data: $e')),
@@ -186,48 +193,23 @@ class _TreasurerDashboardState extends State<TreasurerDashboard>
 
   Future<void> _createOrEditReport() async {
     _closeMenu(); // Close menu first
-    final authProvider = Provider.of<AuthProvider>(context, listen: false);
-    final user = authProvider.user;
+    if (_userChurch == null) return;
 
-    if (user == null || _userChurch == null) return;
-
-    // Check if report exists for current month
-    final existingReport = currentMonthReport;
-
-    // Create a default report if none exists
-    final report = existingReport ??
-        FinancialReport(
-          id: DateTime.now().millisecondsSinceEpoch.toString(),
-          churchId: _userChurch!.id,
-          districtId: _userChurch!.districtId,
-          regionId: _userChurch!.regionId,
-          missionId: _userChurch!.missionId,
-          month: _selectedMonth,
-          year: _selectedMonth.year,
-          tithe: 0,
-          offerings: 0,
-          specialOfferings: 0,
-          submittedBy: user.uid,
-          submittedAt: DateTime.now(),
-          createdAt: DateTime.now(),
-          status: 'draft',
-        );
-
-    // Navigate to form screen
-    final result = await Navigator.push(
+    // Opens the ledger for the currently selected month — treasurers record
+    // Sabbath-by-Sabbath entries here instead of typing one monthly total;
+    // the monthly FinancialReport is derived from these automatically.
+    await Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (context) => FinancialReportForm(
-          report: report,
+        builder: (context) => LedgerHistoryScreen(
           church: _userChurch!,
-          isNewReport: existingReport == null,
+          initialMonth: _selectedMonth,
         ),
       ),
     );
-
-    if (result == true) {
-      _loadData();
-    }
+    // Entries may have changed the derived monthly total while the ledger
+    // screen was open, regardless of how it was dismissed.
+    _loadData();
   }
 
   void _exportReport() {
@@ -481,8 +463,8 @@ class _TreasurerDashboardState extends State<TreasurerDashboard>
                     ),
                     Text(
                       currentMonthReport == null
-                          ? 'No report submitted'
-                          : 'Report submitted',
+                          ? 'No transactions yet'
+                          : 'Transactions recorded',
                       style: TextStyle(
                         fontSize: 13,
                         color: currentMonthReport == null
@@ -768,16 +750,16 @@ class _TreasurerDashboardState extends State<TreasurerDashboard>
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(Icons.assessment_outlined,
+              Icon(Icons.receipt_long_outlined,
                   size: 64, color: Theme.of(context).dividerColor),
               const SizedBox(height: 16),
               Text(
-                'No reports found',
+                'No transactions yet',
                 style: TextStyle(fontSize: 18, color: Theme.of(context).textTheme.bodySmall?.color),
               ),
               const SizedBox(height: 8),
               const Text(
-                'Create your first financial report by tapping the + button',
+                'Record your first Sabbath transaction from the Ledger tab',
                 style: TextStyle(color: Colors.grey),
                 textAlign: TextAlign.center,
               ),
@@ -1082,13 +1064,16 @@ class _TreasurerDashboardState extends State<TreasurerDashboard>
   void _editReport(FinancialReport report) {
     if (_userChurch == null) return;
 
+    // This report's tithe/offerings/special totals are ledger-derived —
+    // open the ledger for its month rather than letting the raw totals be
+    // hand-edited (a hand edit would just be overwritten by the next
+    // ledger entry's sync).
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (context) => FinancialReportForm(
-          report: report,
+        builder: (context) => LedgerHistoryScreen(
           church: _userChurch!,
-          isNewReport: false,
+          initialMonth: report.month,
         ),
       ),
     ).then((_) => _loadData()); // Reload data after editing
@@ -1199,7 +1184,7 @@ class _TreasurerDashboardState extends State<TreasurerDashboard>
               ),
             ),
           ),
-          // Create/Edit Report button
+          // Ledger button — opens the Sabbath entry ledger for this month
           Container(
             margin: const EdgeInsets.only(bottom: 16),
             child: ScaleTransition(
@@ -1209,8 +1194,8 @@ class _TreasurerDashboardState extends State<TreasurerDashboard>
                 onPressed: _createOrEditReport,
                 backgroundColor: Colors.orange,
                 mini: true,
-                tooltip: 'Create/Edit Report',
-                child: const Icon(Icons.edit),
+                tooltip: 'Ledger',
+                child: const Icon(Icons.menu_book),
               ),
             ),
           ),

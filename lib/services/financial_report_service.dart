@@ -25,6 +25,15 @@ class FinancialReportService {
           report.id.isEmpty ? report.copyWith(id: reportId) : report;
 
       final dataToSave = reportWithId.toMap();
+      // The canonical-schema security rule requires createdAt/updatedAt to
+      // equal request.time exactly, and notes/receiptNumberFrom/To to be
+      // strings (not null) — both only satisfied by a server timestamp and
+      // non-null placeholders, never a client-side DateTime.
+      dataToSave['createdAt'] = FieldValue.serverTimestamp();
+      dataToSave['updatedAt'] = FieldValue.serverTimestamp();
+      dataToSave['notes'] ??= '';
+      dataToSave['receiptNumberFrom'] ??= '';
+      dataToSave['receiptNumberTo'] ??= '';
 
       debugPrint('➕ FinancialReportService.createReport:');
       debugPrint('   Report ID: $reportId');
@@ -232,6 +241,11 @@ class FinancialReportService {
     try {
       final updatedReport = report.copyWith(updatedAt: DateTime.now());
       final dataToUpdate = updatedReport.toMap();
+      // See createReport() — updatedAt must equal request.time exactly.
+      dataToUpdate['updatedAt'] = FieldValue.serverTimestamp();
+      dataToUpdate['notes'] ??= '';
+      dataToUpdate['receiptNumberFrom'] ??= '';
+      dataToUpdate['receiptNumberTo'] ??= '';
 
       debugPrint('🔄 FinancialReportService.updateReport:');
       debugPrint('   Report ID: ${report.id}');
@@ -271,6 +285,48 @@ class FinancialReportService {
     } catch (e) {
       throw Exception('Failed to delete financial report: $e');
     }
+  }
+
+  /// Lock a month's report: the ledger sync (see
+  /// ledger_financial_report_sync.dart) stops overwriting it once
+  /// status is 'submitted'. Throws if no report exists yet for the month.
+  Future<void> finalizeMonth(String churchId, DateTime month, {required String editedBy}) async {
+    final existing = await getReportByChurchAndMonth(churchId, month);
+    if (existing == null) {
+      throw Exception('No report exists for this month yet — add a ledger entry first.');
+    }
+    final history = List<FinancialReportHistory>.from(existing.history)
+      ..add(FinancialReportHistory(
+        editedBy: editedBy,
+        editorName: editedBy,
+        editedAt: DateTime.now(),
+        action: 'finalized',
+      ));
+    await updateReport(existing.copyWith(
+      status: 'submitted',
+      submittedAt: DateTime.now(),
+      editedBy: editedBy,
+      history: history,
+    ));
+  }
+
+  /// Unlock a previously finalized month so the ledger sync can resume
+  /// updating it as entries change.
+  Future<void> unlockMonth(String churchId, DateTime month, {required String editedBy}) async {
+    final existing = await getReportByChurchAndMonth(churchId, month);
+    if (existing == null) return;
+    final history = List<FinancialReportHistory>.from(existing.history)
+      ..add(FinancialReportHistory(
+        editedBy: editedBy,
+        editorName: editedBy,
+        editedAt: DateTime.now(),
+        action: 'unlocked',
+      ));
+    await updateReport(existing.copyWith(
+      status: 'draft',
+      editedBy: editedBy,
+      history: history,
+    ));
   }
 
   /// Get aggregated financial data for a district by month

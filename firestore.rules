@@ -1,7 +1,705 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    // Pillar 4.1: Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
 
+    // -------------------------------------------------------------------------
+    // Primitive Helpers (Pillar 3)
+    // -------------------------------------------------------------------------
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && !exists(/databases/$(database)/documents/account_deletion_jobs/$(request.auth.uid));
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedSuperAdmin() {
+      return isVerified() && request.auth.token.email == 'haw33inc@gmail.com';
+    }
+
+    function userDocExists() {
+      return exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function callerDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    // userRole is authoritative. Display fields and legacy flags never grant access.
+    function hasRole(data, roles) {
+      return data.get('userRole', 'user') in roles;
+    }
+
+    function isActiveUser() {
+      return isVerified() && userDocExists() &&
+        callerDoc().get('isActive', true) == true &&
+        callerDoc().get('isApproved', true) == true &&
+        callerDoc().get('approvalStatus', 'approved') == 'approved';
+    }
+
+    function isSuperAdmin() {
+      return hasRole(callerDoc(), ['super_admin', 'superAdmin', 'superadmin']) && isActiveUser();
+    }
+
+    function isAdmin() {
+      return hasRole(callerDoc(), ['super_admin', 'superAdmin', 'superadmin', 'admin']) && isActiveUser();
+    }
+
+    function isUnionObserver() {
+      return userDocExists() && hasRole(callerDoc(), ['union_maum', 'unionMAUM', 'unionmaum']);
+    }
+
+    function isUnionMaum() {
+      return hasRole(callerDoc(), ['union_maum', 'unionMAUM', 'unionmaum']) && isActiveUser();
+    }
+
+    // Union membership comes from the mission directory, never from report input.
+    function isUnionReaderFor(missionId) {
+      return isUnionMaum() && missionId is string && missionId.size() > 0 &&
+        callerDoc().get('unionId', '') != '' &&
+        get(/databases/$(database)/documents/missions/$(missionId)).data.get('unionId', '') == callerDoc().unionId;
+    }
+
+    function isActiveWriter() {
+      return !hasRole(callerDoc(), ['union_maum', 'unionMAUM', 'unionmaum']) && isActiveUser();
+    }
+
+    // Same trust level as isApprovedUser() (used by church_ledger_entries,
+    // which deliberately never requires email verification for treasurers)
+    // — the financial_reports doc this syncs into shouldn't be gated more
+    // strictly than the ledger entries that derive it.
+    function isActiveTreasurerWriter() {
+      return isSignedIn() && userDocExists() &&
+        callerDoc().get('isActive', true) == true &&
+        callerDoc().get('isApproved', true) == true &&
+        callerDoc().get('approvalStatus', 'approved') == 'approved';
+    }
+
+    // Same ownership check as isChurchTreasurerFor(), minus its internal
+    // isActiveWriter() (which requires email_verified) — paired with
+    // isActiveTreasurerWriter() above for the two canonical financial_reports
+    // create/update rules the ledger sync writes through.
+    function isLedgerTreasurerFor(churchId) {
+      return (hasRole(callerDoc(), ['church_treasurer', 'churchTreasurer']) && callerDoc().get('churchId', '') == churchId) ||
+        (exists(/databases/$(database)/documents/churches/$(churchId)) &&
+         get(/databases/$(database)/documents/churches/$(churchId)).data.get('treasurerId', '') == request.auth.uid);
+    }
+
+    function isMissionAdmin() {
+      return hasRole(callerDoc(), ['super_admin', 'superAdmin', 'superadmin', 'admin', 'mission_admin', 'missionAdmin', 'missionPresident']) && isActiveUser();
+    }
+
+    function callerMissionId() {
+      return callerDoc().get('missionId', callerDoc().get('mission', ''));
+    }
+
+    function callerDistrictId() {
+      return callerDoc().get('districtId', callerDoc().get('district', ''));
+    }
+
+    function isMissionAdminFor(missionId) {
+      return isAdmin() || (
+        hasRole(callerDoc(), ['mission_admin', 'missionAdmin', 'missionPresident']) && isActiveUser() &&
+        missionId is string && missionId.size() > 0 && callerMissionId() == missionId
+      );
+    }
+
+    function isMissionLeadershipFor(missionId) {
+      return isAdmin() || isUnionReaderFor(missionId) || (
+        hasRole(callerDoc(), ['mission_admin', 'missionAdmin', 'missionPresident', 'ministerial_secretary', 'ministerialSecretary', 'director', 'officer']) && isActiveUser() &&
+        missionId is string && missionId.size() > 0 && callerMissionId() == missionId
+      );
+    }
+
+    function isDistrictPastorFor(districtId) {
+      return isActiveWriter() && (
+        (hasRole(callerDoc(), ['district_pastor', 'districtPastor']) && callerDistrictId() == districtId) ||
+        (exists(/databases/$(database)/documents/districts/$(districtId)) &&
+         get(/databases/$(database)/documents/districts/$(districtId)).data.get('districtPastorId', '') == request.auth.uid)
+      );
+    }
+
+    function isChurchTreasurerFor(churchId) {
+      return isActiveWriter() && (
+        (hasRole(callerDoc(), ['church_treasurer', 'churchTreasurer']) && callerDoc().get('churchId', '') == churchId) ||
+        (exists(/databases/$(database)/documents/churches/$(churchId)) &&
+         get(/databases/$(database)/documents/churches/$(churchId)).data.get('treasurerId', '') == request.auth.uid)
+      );
+    }
+
+    function isEditorInMission(missionId) {
+      return isMissionAdminFor(missionId) || (
+        isActiveUser() && hasRole(callerDoc(), ['editor']) &&
+        missionId is string && missionId.size() > 0 && callerMissionId() == missionId
+      );
+    }
+
+    function userMission(data) {
+      return data.get('missionId', data.get('mission', ''));
+    }
+
+    function canManageUser(data) {
+      return isAdmin() || isMissionAdminFor(userMission(data));
+    }
+
+    function canUpdateUser(userId, oldData, newData) {
+      let changed = newData.diff(oldData).affectedKeys();
+      let actorRole = callerDoc().get('userRole', 'user');
+      let oldRole = oldData.get('userRole', 'user');
+      let newRole = newData.get('userRole', 'user');
+      let globalRoles = ['super_admin', 'superAdmin', 'superadmin', 'admin', 'union_maum', 'unionMAUM', 'unionmaum'];
+      let missionRoles = ['mission_admin', 'missionAdmin', 'missionPresident'];
+      return (
+        request.auth.uid == userId && (
+          changed.hasOnly(['displayName', 'photoURL', 'phone', 'onboardingCompleted', 'updatedAt']) || (
+            isActiveUser() && oldRole == 'user' && oldData.get('onboardingCompleted', false) == false &&
+            changed.hasOnly([
+              'displayName', 'photoURL', 'phone', 'unionId', 'unionName',
+              'missionId', 'mission', 'missionName', 'regionId', 'region', 'regionName',
+              'districtId', 'district', 'districtName', 'churchId', 'churchName',
+              'onboardingCompleted', 'updatedAt'
+            ])
+          )
+        )
+      ) || (
+        isActiveUser() && (
+          actorRole in ['super_admin', 'superAdmin', 'superadmin'] ||
+          (actorRole == 'admin' && !(oldRole in globalRoles) && !(newRole in globalRoles)) ||
+          (actorRole in missionRoles &&
+           !(oldRole in globalRoles) && !(newRole in globalRoles) &&
+           !(oldRole in missionRoles) && !(newRole in missionRoles) &&
+           callerMissionId() != '' &&
+           userMission(oldData) == callerMissionId() && userMission(newData) == callerMissionId())
+        )
+      );
+    }
+
+    function validOptStr(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function nullableOptStr(data, key, maxLen) {
+      return !(key in data) || data[key] == null || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function validOptBool(data, key) {
+      return !(key in data) || (data[key] is bool);
+    }
+
+    function validOptInt(data, key, minVal, maxVal) {
+      return !(key in data) || (data[key] is int && data[key] >= minVal && data[key] <= maxVal);
+    }
+
+    // -------------------------------------------------------------------------
+    // Entity Validation Blueprints (Pillar 2)
+    // -------------------------------------------------------------------------
+    function isValidUser(data) {
+      return data.keys().hasAll(['email', 'displayName', 'userRole', 'onboardingCompleted']) &&
+        data.keys().hasOnly([
+          'uid', 'email', 'displayName', 'photoURL', 'phone', 'userRole', 'role', 'roleTitle',
+          'isAdmin', 'isEditor', 'isMissionAdmin', 'isChurchTreasurer', 'level', 'unionId', 'unionName', 'missionId', 'mission', 'missionName',
+          'regionId', 'region', 'regionName', 'districtId', 'district', 'districtName', 'churchId', 'churchName',
+          'isPremium', 'isActive', 'isApproved', 'approvalStatus', 'approvedBy', 'approvalNote',
+          'onboardingCompleted', 'createdAt', 'updatedAt'
+        ]) &&
+        (!('uid' in data) || isValidId(data.uid)) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+        validOptStr(data, 'photoURL', 500) &&
+        validOptStr(data, 'phone', 40) &&
+        data.userRole in ['super_admin', 'superAdmin', 'admin', 'union_maum', 'unionMAUM', 'unionmaum', 'mission_admin', 'missionAdmin', 'missionPresident', 'ministerial_secretary', 'ministerialSecretary', 'director', 'officer', 'editor', 'district_pastor', 'districtPastor', 'church_treasurer', 'churchTreasurer', 'user'] &&
+        validOptStr(data, 'role', 64) &&
+        nullableOptStr(data, 'roleTitle', 80) &&
+        validOptBool(data, 'isAdmin') &&
+        validOptInt(data, 'level', 1, 5) &&
+        validOptStr(data, 'unionId', 128) &&
+        validOptStr(data, 'unionName', 120) &&
+        validOptStr(data, 'missionId', 128) &&
+        nullableOptStr(data, 'mission', 128) &&
+        validOptStr(data, 'missionName', 120) &&
+        validOptStr(data, 'regionId', 128) &&
+        nullableOptStr(data, 'region', 128) &&
+        validOptStr(data, 'regionName', 120) &&
+        validOptStr(data, 'districtId', 128) &&
+        nullableOptStr(data, 'district', 128) &&
+        validOptStr(data, 'districtName', 120) &&
+        nullableOptStr(data, 'churchId', 128) &&
+        validOptStr(data, 'churchName', 120) &&
+        validOptBool(data, 'isPremium') &&
+        validOptBool(data, 'isActive') &&
+        validOptBool(data, 'isApproved') &&
+        (!('approvalStatus' in data) || data.approvalStatus in ['pending', 'approved', 'rejected']) &&
+        validOptStr(data, 'approvedBy', 128) &&
+        validOptStr(data, 'approvalNote', 300) &&
+        data.onboardingCompleted is bool &&
+        (!('createdAt' in data) || data.createdAt is timestamp) &&
+        (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidUnion(data) {
+      return data.keys().hasAll(['name', 'code', 'isActive', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['name', 'code', 'country', 'headquarters', 'isActive', 'createdAt', 'updatedAt']) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.code is string && data.code.size() >= 1 && data.code.size() <= 24 &&
+        validOptStr(data, 'country', 80) &&
+        validOptStr(data, 'headquarters', 200) &&
+        data.isActive is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMission(data) {
+      return data.keys().hasAll(['name', 'code', 'isActive', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['unionId', 'unionName', 'name', 'code', 'country', 'headquarters', 'isActive', 'createdAt', 'updatedAt']) &&
+        validOptStr(data, 'unionId', 128) &&
+        validOptStr(data, 'unionName', 120) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.code is string && data.code.size() >= 1 && data.code.size() <= 24 &&
+        validOptStr(data, 'country', 80) &&
+        validOptStr(data, 'headquarters', 200) &&
+        data.isActive is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMissionReportSummary(data) {
+      return data.keys().hasAll(['missionId', 'title', 'period', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['missionId', 'title', 'period', 'createdBy', 'notes', 'createdAt', 'updatedAt']) &&
+        isValidId(data.missionId) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        data.period is string && data.period.size() >= 1 && data.period.size() <= 32 &&
+        isValidId(data.createdBy) &&
+        validOptStr(data, 'notes', 2000) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidRegion(data) {
+      return data.keys().hasAll(['missionId', 'name', 'isActive', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['missionId', 'name', 'code', 'isActive', 'createdAt', 'updatedAt', 'createdBy', 'originRequestId']) &&
+        isValidId(data.missionId) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        validOptStr(data, 'code', 24) &&
+        data.isActive is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidDistrict(data) {
+      return data.keys().hasAll(['missionId', 'regionId', 'name', 'isActive', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['missionId', 'regionId', 'name', 'code', 'districtPastorId', 'districtPastorName', 'isActive', 'createdAt', 'updatedAt', 'createdBy', 'originRequestId']) &&
+        isValidId(data.missionId) &&
+        isValidId(data.regionId) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        validOptStr(data, 'districtPastorId', 128) &&
+        validOptStr(data, 'districtPastorName', 120) &&
+        data.isActive is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function churchKeys() {
+      return ['id', 'userId', 'missionId', 'regionId', 'districtId', 'name', 'churchName', 'churchCode', 'treasurerId', 'treasurerName', 'elderName', 'elderEmail', 'elderPhone', 'address', 'status', 'memberCount', 'isActive', 'createdAt', 'updatedAt', 'originRequestId'];
+    }
+    function isValidChurch(data) {
+      return data.keys().hasAll(['missionId', 'regionId', 'districtId', 'name', 'isActive', 'createdAt', 'updatedAt']) &&
+        isValidId(data.missionId) && isValidId(data.regionId) && isValidId(data.districtId) &&
+        data.name is string && data.name.size() > 0 && data.name.size() <= 160 &&
+        validOptStr(data, 'id', 128) && validOptStr(data, 'userId', 128) && validOptStr(data, 'churchCode', 32) &&
+        validOptStr(data, 'churchName', 160) && (!('churchName' in data) || data.churchName == data.name) &&
+        validOptStr(data, 'elderName', 160) && validOptStr(data, 'elderEmail', 200) && validOptStr(data, 'elderPhone', 40) &&
+        nullableOptStr(data, 'address', 1000) && (!('status' in data) || data.status in ['organizedChurch', 'company', 'group']) &&
+        validOptStr(data, 'treasurerId', 128) && validOptStr(data, 'treasurerName', 120) &&
+        validOptInt(data, 'memberCount', 0, 100000) && data.isActive is bool && data.createdAt is timestamp && data.updatedAt is timestamp;
+    }
+
+    function staffKeys() {
+      return ['id', 'name', 'role', 'missionId', 'mission', 'regionId', 'region', 'districtId', 'district', 'fullName', 'position', 'email', 'phone', 'department', 'notes', 'photoUrl', 'createdBy', 'status', 'isActive', 'createdAt', 'updatedAt'];
+    }
+    function isValidStaff(data) {
+      return data.keys().hasAll(['missionId', 'fullName', 'position', 'status', 'isActive', 'createdAt', 'updatedAt']) &&
+        isValidId(data.missionId) && validOptStr(data, 'mission', 128) && validOptStr(data, 'regionId', 128) &&
+        nullableOptStr(data, 'region', 128) && validOptStr(data, 'districtId', 128) && nullableOptStr(data, 'district', 128) &&
+        data.fullName is string && data.fullName.size() > 0 && data.fullName.size() <= 120 &&
+        data.position is string && data.position.size() > 0 && data.position.size() <= 80 &&
+        (!('name' in data) || data.name == data.fullName) && (!('role' in data) || data.role == data.position) &&
+        validOptStr(data, 'email', 200) && validOptStr(data, 'phone', 40) && nullableOptStr(data, 'department', 120) && nullableOptStr(data, 'notes', 2000) &&
+        data.status in ['active', 'inactive', 'transferred'] && data.isActive is bool && data.createdAt is timestamp && data.updatedAt is timestamp;
+    }
+
+    function sameMissionReference(data, missionId) {
+      let old = userMission(data);
+      return old == missionId || (data.get('missionId', '') == '' &&
+        (old == '' || old == get(/databases/$(database)/documents/missions/$(missionId)).data.get('name', '') ||
+         old == get(/databases/$(database)/documents/missions/$(missionId)).data.get('code', '')));
+    }
+    function isValidDepartment(data) {
+      return data.keys().hasAll(['missionId', 'name', 'isActive', 'createdAt', 'updatedAt']) &&
+        validOptStr(data, 'formUrl', 500) && validOptStr(data, 'icon', 64) && (!('color' in data) || data.color == null || (data.color is int && data.color >= 0 && data.color <= 4294967295)) &&
+        isValidId(data.missionId) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        validOptStr(data, 'code', 32) &&
+        validOptStr(data, 'description', 600) &&
+        validOptStr(data, 'directorName', 120) &&
+        validOptStr(data, 'resourceUrl', 500) &&
+        validOptStr(data, 'secondaryUrl', 500) &&
+        data.isActive is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidFinancialReport(data) {
+      return data.keys().hasAll([
+          'missionId', 'regionId', 'districtId', 'churchId', 'churchName',
+          'submittedBy', 'year', 'month', 'tithe', 'combinedBudget',
+          'missionOffering', 'localChurchOffering', 'specialOffering',
+          'totalIncome', 'totalExpense', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'missionId', 'regionId', 'districtId', 'churchId', 'churchName',
+          'submittedBy', 'submittedByName', 'year', 'month', 'tithe', 'combinedBudget',
+          'missionOffering', 'localChurchOffering', 'specialOffering',
+          'totalIncome', 'totalExpense', 'status', 'notes', 'famId', 'history',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.missionId) &&
+        isValidId(data.regionId) &&
+        isValidId(data.districtId) &&
+        isValidId(data.churchId) &&
+        data.churchName is string && data.churchName.size() >= 1 && data.churchName.size() <= 160 &&
+        isValidId(data.submittedBy) &&
+        validOptStr(data, 'submittedByName', 120) &&
+        data.year is int && data.year >= 2000 && data.year <= 2100 &&
+        data.month is int && data.month >= 1 && data.month <= 12 &&
+        data.tithe is number && data.tithe >= 0 &&
+        data.combinedBudget is number && data.combinedBudget >= 0 &&
+        data.missionOffering is number && data.missionOffering >= 0 &&
+        data.localChurchOffering is number && data.localChurchOffering >= 0 &&
+        data.specialOffering is number && data.specialOffering >= 0 &&
+        data.totalIncome is number && data.totalIncome >= 0 &&
+        data.totalExpense is number && data.totalExpense >= 0 &&
+        data.status in ['draft', 'submitted', 'verified'] &&
+        validOptStr(data, 'notes', 2000) &&
+        validOptStr(data, 'famId', 128) &&
+        (!('history' in data) || (data.history is list && data.history.size() <= 100 && (data.history.size() == 0 || data.history[0] is map))) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Canonical Flutter church report. Legacy React financial records retain their existing rules.
+    function canonicalFinancialKeys() {
+      return ['id', 'churchId', 'missionId', 'districtId', 'regionId', 'month', 'year',
+        'tithe', 'offerings', 'specialOfferings', 'receiptNumberFrom', 'receiptNumberTo',
+        'customFinanceTypes', 'notes', 'submittedBy', 'submittedAt', 'createdAt',
+        'updatedAt', 'editedBy', 'status', 'history'];
+    }
+
+    function validCanonicalFinancial(data, reportId) {
+      return data.id == reportId && isValidId(data.churchId) && isValidId(data.missionId) && isValidId(data.districtId) &&
+        data.month is timestamp && data.year is int && data.year >= 2000 && data.year <= 2100 &&
+        data.tithe is number && data.tithe >= 0 && data.offerings is number && data.offerings >= 0 &&
+        data.specialOfferings is number && data.specialOfferings >= 0 &&
+        data.customFinanceTypes is list && data.customFinanceTypes.size() <= 30 &&
+        data.history is list && data.history.size() <= 100 &&
+        data.notes is string && data.notes.size() <= 2000 &&
+        data.receiptNumberFrom is string && data.receiptNumberFrom.size() <= 120 &&
+        data.receiptNumberTo is string && data.receiptNumberTo.size() <= 120 &&
+        data.status in ['draft', 'submitted'] && isValidId(data.submittedBy) && data.editedBy == request.auth.uid &&
+        data.createdAt is timestamp && data.submittedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function churchMatchesFinancial(data) {
+      let church = get(/databases/$(database)/documents/churches/$(data.churchId)).data;
+      return church.missionId == data.missionId && church.districtId == data.districtId;
+    }
+
+    function isDistrictFinancialReader(data) {
+      return isAdmin() || (
+        hasRole(callerDoc(), ['district_pastor', 'districtPastor']) && isValidId(callerDistrictId()) && (
+          data.get('districtId', '') == callerDistrictId() ||
+          (isValidId(data.get('churchId', '')) && get(/databases/$(database)/documents/churches/$(data.churchId)).data.districtId == callerDistrictId())
+        )
+      );
+    }
+
+    function isValidFamData(data) {
+      return data.keys().hasAll(['reportId', 'missionId', 'districtId', 'churchId', 'submittedBy', 'year', 'month', 'openingBalance', 'closingBalance', 'funds', 'expenses', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['reportId', 'missionId', 'districtId', 'churchId', 'submittedBy', 'year', 'month', 'openingBalance', 'closingBalance', 'funds', 'expenses', 'createdAt', 'updatedAt']) &&
+        isValidId(data.reportId) &&
+        isValidId(data.missionId) &&
+        isValidId(data.districtId) &&
+        isValidId(data.churchId) &&
+        isValidId(data.submittedBy) &&
+        data.year is int && data.year >= 2000 && data.year <= 2100 &&
+        data.month is int && data.month >= 1 && data.month <= 12 &&
+        data.openingBalance is number &&
+        data.closingBalance is number &&
+        data.funds is list && data.funds.size() <= 50 && (data.funds.size() == 0 || data.funds[0] is map) &&
+        data.expenses is list && data.expenses.size() <= 50 && (data.expenses.size() == 0 || data.expenses[0] is map) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidQuarterlyReport(data) {
+      return data.keys().hasAll(['missionId', 'regionId', 'districtId', 'churchId', 'churchName', 'department', 'year', 'quarter', 'submittedBy', 'status', 'payload', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['missionId', 'regionId', 'districtId', 'churchId', 'churchName', 'districtName', 'department', 'year', 'quarter', 'submittedBy', 'submittedByName', 'status', 'payload', 'notes', 'createdAt', 'updatedAt']) &&
+        isValidId(data.missionId) &&
+        isValidId(data.regionId) &&
+        isValidId(data.districtId) &&
+        isValidId(data.churchId) &&
+        data.churchName is string && data.churchName.size() >= 1 && data.churchName.size() <= 160 &&
+        validOptStr(data, 'districtName', 120) &&
+        data.department in ['kanak_kanak', 'penatalayanan', 'sspm', 'wanita'] &&
+        data.year is int && data.year >= 2000 && data.year <= 2100 &&
+        data.quarter is int && data.quarter >= 1 && data.quarter <= 4 &&
+        isValidId(data.submittedBy) &&
+        validOptStr(data, 'submittedByName', 120) &&
+        data.status in ['draft', 'submitted'] &&
+        data.payload is map && data.payload.keys().size() <= 40 &&
+        validOptStr(data, 'notes', 2000) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function borangBKeys() {
+      return [
+        'id', 'userId', 'userName', 'pastorName', 'missionId', 'regionId', 'districtId',
+        'districtName', 'churchId', 'year', 'month', 'status', 'submittedAt', 'membersBeginning',
+        'membersReceived', 'membersTransferredIn', 'membersTransferredOut', 'membersDropped', 'membersDeceased', 'membersEnd', 'baptisms',
+        'professionOfFaith', 'sabbathServices', 'prayerMeetings', 'bibleStudies', 'evangelisticMeetings', 'homeVisitations', 'hospitalVisitations',
+        'prisonVisitations', 'weddings', 'funerals', 'dedications', 'booksDistributed', 'magazinesDistributed', 'tractsDistributed',
+        'tithe', 'offerings', 'otherActivities', 'challenges', 'remarks', 'sermonsPreached', 'bibleStudiesGiven',
+        'counselingSessions', 'professionsOfFaith', 'boardMeetings', 'communionServices', 'anointings', 'childDedications', 'titheFaithfulnessNotes',
+        'challengesAndPrayer', 'nextMonthGoals', 'createdAt', 'updatedAt'
+      ];
+    }
+
+    function isValidBorangB(data) {
+      return data.keys().hasAll(['id', 'userId', 'userName', 'month', 'status', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) && isValidId(data.userId) &&
+        data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 120 &&
+        data.month is string && data.month.matches('^[0-9]{4}-(0[1-9]|1[0-2])-01T.*$') &&
+        data.status in ['draft', 'submitted'] &&
+        (data.get('missionId', '') is string) && (data.get('districtId', '') is string) &&
+        (data.get('regionId', '') is string) && (data.get('districtName', '') is string) &&
+        (data.get('churchId', '') is string) &&
+        (data.membersBeginning is int && data.membersBeginning >= 0) &&
+        (data.membersReceived is int && data.membersReceived >= 0) &&
+        (data.membersTransferredIn is int && data.membersTransferredIn >= 0) &&
+        (data.membersTransferredOut is int && data.membersTransferredOut >= 0) &&
+        (data.membersDropped is int && data.membersDropped >= 0) &&
+        (data.membersDeceased is int && data.membersDeceased >= 0) &&
+        (data.membersEnd is int && data.membersEnd >= 0) &&
+        (data.baptisms is int && data.baptisms >= 0) &&
+        (data.professionOfFaith is int && data.professionOfFaith >= 0) &&
+        (data.sabbathServices is int && data.sabbathServices >= 0) &&
+        (data.prayerMeetings is int && data.prayerMeetings >= 0) &&
+        (data.bibleStudies is int && data.bibleStudies >= 0) &&
+        (data.evangelisticMeetings is int && data.evangelisticMeetings >= 0) &&
+        (data.homeVisitations is int && data.homeVisitations >= 0) &&
+        (data.hospitalVisitations is int && data.hospitalVisitations >= 0) &&
+        (data.prisonVisitations is int && data.prisonVisitations >= 0) &&
+        (data.weddings is int && data.weddings >= 0) &&
+        (data.funerals is int && data.funerals >= 0) &&
+        (data.dedications is int && data.dedications >= 0) &&
+        (data.booksDistributed is int && data.booksDistributed >= 0) &&
+        (data.magazinesDistributed is int && data.magazinesDistributed >= 0) &&
+        (data.tractsDistributed is int && data.tractsDistributed >= 0) &&
+
+        (!('tithe' in data) || (data.tithe is number && data.tithe >= 0 && data.tithe <= 100000000000)) &&
+        (!('offerings' in data) || (data.offerings is number && data.offerings >= 0 && data.offerings <= 100000000000)) &&
+        data.otherActivities is string && data.otherActivities.size() <= 10000 && data.challenges is string && data.challenges.size() <= 10000 && data.remarks is string && data.remarks.size() <= 10000 &&
+        data.createdAt is string && data.createdAt.size() >= 19 && data.createdAt.size() <= 40 &&
+        data.updatedAt is string && data.updatedAt.size() >= 19 && data.updatedAt.size() <= 40;
+    }
+
+    function isValidActivity(data) {
+      return data.keys().hasAll(['userId', 'date', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'id', 'userId', 'missionId', 'districtId', 'churchId', 'churchName',
+          'activities', 'mileage', 'note', 'title', 'category', 'date', 'durationMinutes',
+          'participants', 'location', 'notes', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.userId) &&
+        validOptStr(data, 'id', 128) && validOptStr(data, 'missionId', 128) &&
+        validOptStr(data, 'districtId', 128) && validOptStr(data, 'churchId', 128) &&
+        validOptStr(data, 'churchName', 160) &&
+        (('activities' in data && data.activities is string && data.activities.size() >= 1 && data.activities.size() <= 10000) ||
+         ('title' in data && data.title is string && data.title.size() >= 1 && data.title.size() <= 10000)) &&
+        (!('mileage' in data) || (data.mileage is number && data.mileage >= 0 && data.mileage <= 1000000)) &&
+        (!('category' in data) || data.category in ['visitation', 'evangelism', 'meeting', 'worship', 'counseling', 'training', 'administration']) &&
+        data.date is string && data.date.size() >= 8 && data.date.size() <= 32 &&
+        validOptInt(data, 'durationMinutes', 0, 10080) && validOptInt(data, 'participants', 0, 50000) &&
+        (!('location' in data) || data.location == null || (data.location is string && data.location.size() <= 160)) &&
+        validOptStr(data, 'note', 2000) && validOptStr(data, 'notes', 2000) &&
+        data.createdAt is timestamp && data.updatedAt is timestamp;
+    }
+
+    function isValidAppointment(data) {
+      return data.keys().hasAll(['userId', 'title', 'contactName', 'dateTime', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['userId', 'title', 'contactName', 'contactPhone', 'location', 'dateTime', 'status', 'notes', 'createdAt', 'updatedAt']) &&
+        isValidId(data.userId) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        data.contactName is string && data.contactName.size() >= 1 && data.contactName.size() <= 120 &&
+        validOptStr(data, 'contactPhone', 40) &&
+        validOptStr(data, 'location', 160) &&
+        data.dateTime is string && data.dateTime.size() >= 8 && data.dateTime.size() <= 40 &&
+        data.status in ['scheduled', 'completed', 'cancelled'] &&
+        validOptStr(data, 'notes', 1500) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTodo(data) {
+      return data.keys().hasAll(['userId', 'title', 'priority', 'completed', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['userId', 'title', 'priority', 'dueDate', 'completed', 'createdAt', 'updatedAt']) &&
+        isValidId(data.userId) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+        data.priority in ['low', 'medium', 'high'] &&
+        validOptStr(data, 'dueDate', 32) &&
+        data.completed is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidEvent(data) {
+      return data.keys().hasAll(['userId', 'title', 'category', 'startDate', 'endDate', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['userId', 'missionId', 'districtId', 'title', 'category', 'startDate', 'endDate', 'location', 'description', 'createdAt', 'updatedAt']) &&
+        isValidId(data.userId) &&
+        validOptStr(data, 'missionId', 128) &&
+        validOptStr(data, 'districtId', 128) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 64 &&
+        data.startDate is string && data.startDate.size() >= 8 && data.startDate.size() <= 40 &&
+        data.endDate is string && data.endDate.size() >= 8 && data.endDate.size() <= 40 &&
+        validOptStr(data, 'location', 160) &&
+        validOptStr(data, 'description', 2000) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidGlobalEvent(data) {
+      return data.keys().hasAll(['missionId', 'title', 'category', 'startDate', 'endDate', 'isActive', 'createdBy', 'createdAt', 'updatedAt']) &&
+        (!('dateTime' in data) || data.dateTime is timestamp) && nullableOptStr(data, 'department', 64) && nullableOptStr(data, 'notes', 2000) &&
+        isValidId(data.missionId) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 64 &&
+        data.startDate is string && data.startDate.size() >= 8 && data.startDate.size() <= 40 &&
+        data.endDate is string && data.endDate.size() >= 8 && data.endDate.size() <= 40 &&
+        validOptStr(data, 'location', 160) &&
+        validOptStr(data, 'description', 2000) &&
+        validOptBool(data, 'isSpecialEvent') &&
+        data.isActive is bool &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidResource(data) {
+      return data.keys().hasAll(['missionId', 'title', 'category', 'url', 'isActive', 'uploadedBy', 'createdAt', 'updatedAt']) &&
+        (!('name' in data) || data.name == data.title) && (!('fileUrl' in data) || data.fileUrl == data.url) &&
+        (!('uploadedAt' in data) || data.uploadedAt is timestamp) && validOptInt(data, 'fileSize', 0, 10000000000) &&
+        validOptStr(data, 'fileName', 300) && validOptStr(data, 'uploaderName', 120) && (!('tags' in data) || (data.tags is list && data.tags.size() <= 30)) &&
+        isValidId(data.missionId) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 64 &&
+        validOptStr(data, 'description', 1000) &&
+        data.url is string && data.url.size() >= 1 && data.url.size() <= 2048 && data.url.matches('https?://.+') &&
+        (!('linkType' in data) || data.linkType in ['folder', 'document', 'video', 'link']) &&
+        validOptStr(data, 'fileType', 32) &&
+        data.isActive is bool &&
+        isValidId(data.uploadedBy) &&
+        (!('userId' in data) || data.userId == data.uploadedBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function requestUser(data) { return data.get('requestedBy', data.get('userId', '')); }
+    function isValidLocationRequest(data) {
+      return data.keys().hasAll(['status', 'createdAt']) && isValidId(requestUser(data)) &&
+        data.get('type', 'church') in ['region', 'district', 'church'] &&
+        data.get('name', data.get('churchName', '')) is string && data.get('name', data.get('churchName', '')).size() > 0 &&
+        data.get('name', data.get('churchName', '')).size() <= 160 && validOptStr(data, 'missionId', 128) &&
+        validOptStr(data, 'regionId', 128) && validOptStr(data, 'note', 1000) && validOptStr(data, 'notes', 1000) &&
+        data.status in ['pending', 'approved', 'rejected'] && data.createdAt is timestamp;
+    }
+
+    function isValidSetting(data) {
+      return data.keys().hasAll(['key', 'updatedAt']) &&
+        data.keys().hasOnly(['key', 'allowedDomains', 'domains', 'appVersion', 'maintenanceMode', 'updatedBy', 'updatedAt']) &&
+        data.key is string && data.key.size() >= 1 && data.key.size() <= 80 &&
+        (!('allowedDomains' in data) || (data.allowedDomains is list && data.allowedDomains.size() <= 50 && (data.allowedDomains.size() == 0 || data.allowedDomains[0] is string))) &&
+        (!('domains' in data) || (data.domains is list && data.domains.size() <= 50)) &&
+        validOptStr(data, 'appVersion', 32) &&
+        validOptBool(data, 'maintenanceMode') &&
+        validOptStr(data, 'updatedBy', 128) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMinistryTeamMember(data) {
+      return data.keys().hasAll(['userId', 'missionId', 'fullName', 'role', 'isActive', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'userId', 'missionId', 'districtId', 'churchId', 'churchName',
+          'fullName', 'role', 'phone', 'email', 'notes', 'isActive',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.userId) &&
+        isValidId(data.missionId) &&
+        validOptStr(data, 'districtId', 128) &&
+        validOptStr(data, 'churchId', 128) &&
+        validOptStr(data, 'churchName', 160) &&
+        data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 120 &&
+        data.role is string && data.role.size() >= 1 && data.role.size() <= 80 &&
+        validOptStr(data, 'phone', 40) &&
+        validOptStr(data, 'email', 200) &&
+        validOptStr(data, 'notes', 1000) &&
+        data.isActive is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAdminActivity(data) {
+      return data.keys().hasAll(['actorId', 'actorName', 'action', 'targetType', 'summary', 'createdAt']) &&
+        data.keys().hasOnly(['actorId', 'actorName', 'action', 'targetType', 'targetId', 'summary', 'missionId', 'createdAt', 'title', 'subtitle', 'type']) &&
+        isValidId(data.actorId) &&
+        data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 120 &&
+        data.action is string && data.action.size() >= 1 && data.action.size() <= 120 &&
+        data.targetType is string && data.targetType.size() >= 1 && data.targetType.size() <= 64 &&
+        validOptStr(data, 'targetId', 128) &&
+        data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 500 &&
+        data.createdAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection Rules
+    // -------------------------------------------------------------------------
+
+    // Test connection doc
+
+    // -------------------------------------------------------------------------
+    // Flutter compatibility helpers (self-contained dependency closure for
+    // church_ledger_entries / mission_licenses billing subcollection / the
+    // emailDomains pre-auth override below). isAdmin()/isMissionAdmin()/
+    // isSuperAdmin() are NOT redefined here -- this file's own versions above
+    // are reused as-is. Everything else is kept verbatim from the Flutter
+    // app's firestore.rules so behavior already verified there is unchanged.
+    // -------------------------------------------------------------------------
     // Helper function to check if user is authenticated
     function isAuthenticated() {
       return request.auth != null;
@@ -18,28 +716,6 @@ service cloud.firestore {
       return isAuthenticated() && currentUserData().get('isApproved', true) == true;
     }
 
-    // Helper function to check if user is admin
-    function isAdmin() {
-      return isAuthenticated() && (
-        currentUserData().isAdmin == true ||
-        currentUserData().userRole in ['admin', 'superAdmin'] ||
-        currentUserData().role in ['admin', 'superAdmin', 'Admin', 'Super Admin'] ||
-        // union_maum: role added on the companion React app's side, granted
-        // admin-equivalent access across every mission there (not scoped to
-        // a single mission) — mirrored here so the same account behaves
-        // consistently across both apps. Still excluded from mission_licenses
-        // writes, which stay Super-Admin-only regardless of this role.
-        currentUserData().userRole in ['union_maum', 'unionMAUM', 'unionmaum']
-      );
-    }
-
-    // Helper function to check if user is mission admin
-    function isMissionAdmin() {
-      return isAuthenticated() &&
-             (currentUserData().userRole == 'missionAdmin' ||
-              currentUserData().role in ['missionAdmin', 'Mission Admin']);
-    }
-
     // Helper function to check if user is a Mission President
     function isMissionPresident() {
       return isAuthenticated() &&
@@ -52,39 +728,32 @@ service cloud.firestore {
     function isOwner(userId) {
       return isAuthenticated() && request.auth.uid == userId;
     }
-    
+
     // Helper function to check if user belongs to a specific mission
     function isMissionMember(missionName) {
       return isAuthenticated() &&
              currentUserData().mission == missionName;
     }
-    
+
     // Helper function to check if user is a Ministerial Secretary
     function isMinisterialSecretary() {
       return isAuthenticated() &&
              (currentUserData().userRole == 'ministerialSecretary' ||
               currentUserData().role in ['ministerialSecretary', 'Ministerial Secretary']);
     }
-    
+
     // Helper function to check if user is an Officer
     function isOfficer() {
       return isAuthenticated() &&
              (currentUserData().userRole == 'officer' ||
               currentUserData().role in ['officer', 'Officer']);
     }
-    
+
     // Helper function to check if user is a Director
     function isDirector() {
       return isAuthenticated() &&
              (currentUserData().userRole == 'director' ||
               currentUserData().role in ['director', 'Director']);
-    }
-    
-    // Helper function to check if user is a Super Admin
-    function isSuperAdmin() {
-      return isAuthenticated() &&
-             (currentUserData().userRole == 'superAdmin' ||
-              currentUserData().role in ['superAdmin', 'Super Admin']);
     }
 
     // Helper function to check if user is a District Pastor
@@ -107,27 +776,31 @@ service cloud.firestore {
     }
 
     // Helper functions to get current user's district and mission IDs
+    // .get(key, null) instead of dot-notation: dot access throws when the
+    // key is absent from the user doc, which would deny every rule that
+    // calls these (e.g. isUserChurch() for a treasurer whose doc has no
+    // churchId field), not just return null as the ternary here intends.
     function userDistrictId() {
       return isAuthenticated()
-        ? currentUserData().district
+        ? currentUserData().get('district', null)
         : null;
     }
 
     function userMissionId() {
       return isAuthenticated()
-        ? currentUserData().mission
+        ? currentUserData().get('mission', null)
         : null;
     }
 
     function userChurchId() {
       return isAuthenticated()
-        ? currentUserData().churchId
+        ? currentUserData().get('churchId', null)
         : null;
     }
 
     function userChurchIds() {
-      return isAuthenticated() && currentUserData().churchIds is list
-        ? currentUserData().churchIds
+      return isAuthenticated() && currentUserData().get('churchIds', null) is list
+        ? currentUserData().get('churchIds', [])
         : [];
     }
 
@@ -237,189 +910,712 @@ service cloud.firestore {
         get(/databases/$(database)/documents/churches/$(churchId)).data.districtId == userDistrictId();
     }
 
-    function hasNoProtectedUserChanges() {
-      return !request.resource.data.diff(resource.data).affectedKeys()
-        .hasAny([
-          'isAdmin',
-          'isMissionAdmin',
-          'isEditor',
-          'isPremium',
-          'userRole',
-          'role',
-          'isApproved'
-        ]);
+    // A church ledger entry's month is "finalized" once the treasurer has
+    // locked it via the synced financial_reports doc's status. church_ledger_entries
+    // has no missionId/status field of its own — the lock lives on the
+    // financial_reports doc it syncs into (see ledger_financial_report_sync.dart),
+    // identified by the same '${churchId}_${year}_${month}' id scheme
+    // financial_report_service.dart uses.
+    function monthIsFinalized(churchId, date) {
+      return churchExists(churchId) &&
+        exists(/databases/$(database)/documents/financial_reports/$(churchId + '_' + string(date.year()) + '_' + string(date.month()))) &&
+        get(/databases/$(database)/documents/financial_reports/$(churchId + '_' + string(date.year()) + '_' + string(date.month()))).data.status == 'submitted';
     }
 
-    function hasSafeInitialUserRole() {
-      return
-        (!request.resource.data.keys().hasAny(['isAdmin']) ||
-          request.resource.data.isAdmin == false) &&
-        (!request.resource.data.keys().hasAny(['isMissionAdmin']) ||
-          request.resource.data.isMissionAdmin == false) &&
-        (!request.resource.data.keys().hasAny(['isEditor']) ||
-          request.resource.data.isEditor == false) &&
-        (!request.resource.data.keys().hasAny(['isPremium']) ||
-          request.resource.data.isPremium == false) &&
-        (!request.resource.data.keys().hasAny(['userRole']) ||
-          request.resource.data.userRole == 'user') &&
-        (!request.resource.data.keys().hasAny(['role']) ||
-          request.resource.data.role in ['user', 'User']) &&
-        // A Google sign-in account may create itself as pending (false);
-        // only an admin can flip it to true.
-        (!request.resource.data.keys().hasAny(['isApproved']) ||
-          request.resource.data.isApproved == false);
+    match /test/{docId} {
+      allow get: if isValidId(docId) && isSignedIn();
     }
 
-    // Users collection
+    // Users (PII Isolation + Strict Anti-Self-Elevation)
     match /users/{userId} {
-      // Users can read their own profile. Privileged users can read user
-      // records for management/reporting views.
-      allow get: if isOwner(userId) ||
-                    isAdmin() ||
-                    isMissionAdmin() ||
-                    isMissionLevelReporter();
+      allow read: if isUnionReaderFor(resource.data.get('missionId', resource.data.get('mission', '')));
+      allow get: if isValidId(userId) && isSignedIn() && (request.auth.uid == userId || canManageUser(existing()));
+      allow list: if isSignedIn() && (existing().get('uid', '') == request.auth.uid || canManageUser(existing()));
+      allow create: if isValidId(userId) && isVerified() &&
+        isValidUser(incoming()) &&
+        incoming().keys().hasAll(['uid', 'level', 'isActive', 'createdAt', 'updatedAt']) &&
+        incoming().uid == request.auth.uid &&
+        request.auth.uid == userId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time && (
+          isBootstrappedSuperAdmin() || (
+            incoming().userRole == 'user' &&
+            incoming().get('role', 'user') == 'user' &&
+            incoming().get('roleTitle', 'Pastor / User') in ['Pastor / User', 'User'] &&
+            incoming().email == request.auth.token.email &&
+            incoming().level == 1 &&
+            incoming().get('isAdmin', false) == false &&
+            incoming().get('isPremium', false) == false &&
+            incoming().isActive == false &&
+            incoming().get('approvalStatus', 'pending') == 'pending'
+          )
+        );
+      allow update: if isValidId(userId) && isVerified() &&
+        !hasRole(callerDoc(), ['union_maum', 'unionMAUM', 'unionmaum']) &&
+        canUpdateUser(userId, existing(), incoming()) &&
+        isValidUser(incoming()) &&
+        incoming().get('uid', userId) == existing().get('uid', userId) &&
+        incoming().get('createdAt', null) == existing().get('createdAt', null) &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(userId) && isSuperAdmin() && request.auth.uid != userId;
+    }
 
-      // User list/search exposes emails and assignments, so keep it to
-      // privileged management/reporting roles.
-      // missionAdmin is scoped to their own mission; admin/superAdmin see all.
-      allow list: if isAuthenticated() && (
-                    isAdmin() ||
-                    (isMissionAdmin() && resource.data.mission == userMissionId()) ||
-                    (isMissionLevelReporter() && resource.data.mission == userMissionId())
-                  );
+    // Unions
+    match /unions/{unionId} {
+      allow get: if isValidId(unionId) && isSignedIn() && (!isUnionObserver() || (isUnionMaum() && unionId == callerDoc().get('unionId', '')));
+      allow list: if isSignedIn() && (!isUnionObserver() || (isUnionMaum() && unionId == callerDoc().get('unionId', '')));
+      allow create: if isValidId(unionId) && isAdmin() && isValidUnion(incoming()) &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(unionId) && isAdmin() && isValidUnion(incoming()) &&
+        incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isValidId(unionId) && isSuperAdmin();
+    }
 
-      // Users can create their own document during registration, but cannot
-      // bootstrap privileged roles or admin flags from a modified client.
-      allow create: if isAuthenticated() &&
-                      request.auth.uid == userId &&
-                      hasSafeInitialUserRole();
+    // Missions & subcollections
+    match /missions/{missionId} {
+      allow read: if isUnionMaum() && callerDoc().get('unionId', '') != '' && existing().get('unionId', '') == callerDoc().unionId;
+      allow get: if isValidId(missionId) && isSignedIn() && (!isUnionObserver() || (isUnionMaum() && existing().get('unionId', '') == callerDoc().get('unionId', '') && callerDoc().get('unionId', '') != ''));
+      allow list: if isSignedIn() && (!isUnionObserver() || (isUnionMaum() && existing().get('unionId', '') == callerDoc().get('unionId', '') && callerDoc().get('unionId', '') != ''));
+      allow create: if isValidId(missionId) && isAdmin() && isValidMission(incoming()) &&
+        (!('unionId' in incoming()) || incoming().unionId == '' || exists(/databases/$(database)/documents/unions/$(incoming().unionId))) &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(missionId) && isAdmin() && isValidMission(incoming()) &&
+        (!('unionId' in incoming()) || incoming().unionId == '' || exists(/databases/$(database)/documents/unions/$(incoming().unionId))) &&
+        incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isValidId(missionId) && isSuperAdmin();
 
-      // Users can update their own non-privileged profile fields.
-      allow update: if isOwner(userId) &&
-                       hasNoProtectedUserChanges();
+      match /departments/{departmentId} {
+        allow read: if isUnionReaderFor(missionId);
+        allow get: if isValidId(missionId) && isValidId(departmentId) && isSignedIn() && (!isUnionObserver() || isUnionReaderFor(existing().get('missionId', '')));
+        allow list: if isValidId(missionId) && isSignedIn() && (!isUnionObserver() || isUnionReaderFor(missionId));
+        allow create: if isValidId(missionId) && isValidId(departmentId) && isMissionAdminFor(missionId) &&
+          isValidDepartment(incoming()) && incoming().missionId == missionId &&
+          incoming().createdAt == request.time && incoming().updatedAt == request.time;
+        allow update: if isValidId(missionId) && isValidId(departmentId) && isMissionAdminFor(missionId) &&
+          isValidDepartment(incoming()) && incoming().missionId == missionId && sameMissionReference(existing(), incoming().missionId) &&
+          (existing().get('createdAt', null) == null ? incoming().createdAt == request.time : incoming().createdAt == existing().createdAt) && incoming().updatedAt == request.time;
+        allow delete: if isValidId(missionId) && isValidId(departmentId) && isAdmin();
+      }
 
-      // Users can self-declare their ministry role (including mission/district-
-      // level roles like missionAdmin/districtPastor) ONLY as part of completing
-      // onboarding — isMissionAdmin()/isDistrictPastor()/isMissionLevelReporter()
-      // below key off this same userRole string, so letting it stay self-settable
-      // forever (not just once at signup) would let any already-onboarded,
-      // already-approved user grant themselves real mission/district-admin data
-      // access at will. The onboarding-time declaration itself is still unverified
-      // (trusted), matching this app's existing signup flow — only the "change it
-      // again, anytime, with no admin review" path is closed here.
-      allow update: if isOwner(userId) &&
-                       resource.data.onboardingCompleted != true &&
-                       request.resource.data.userRole in [
-                         'user', 'churchTreasurer', 'districtPastor',
-                         'missionAdmin', 'officer', 'director', 'ministerialSecretary'
-                       ] &&
-                       !request.resource.data.diff(resource.data).affectedKeys()
-                         .hasAny(['isAdmin', 'isMissionAdmin', 'isEditor', 'isPremium', 'isApproved']);
+      match /reports/{reportId} {
+        allow get: if isValidId(missionId) && isValidId(reportId) && isMissionLeadershipFor(missionId);
+        allow list: if isValidId(missionId) && isMissionLeadershipFor(missionId) && existing().missionId == missionId;
+        allow create: if isValidId(missionId) && isValidId(reportId) && isMissionAdminFor(missionId) &&
+          isValidMissionReportSummary(incoming()) &&
+          incoming().missionId == missionId && incoming().createdBy == request.auth.uid &&
+          incoming().createdAt == request.time && incoming().updatedAt == request.time;
+        allow update: if isValidId(missionId) && isValidId(reportId) && isMissionAdminFor(missionId) &&
+          isValidMissionReportSummary(incoming()) &&
+          incoming().missionId == existing().missionId && incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time;
+        allow delete: if isValidId(missionId) && isValidId(reportId) && isAdmin();
+      }
+    }
 
-      // Only admins can update any user's isAdmin field
-      allow update: if isAdmin();
+    // Regions
+    match /regions/{regionId} {
+      allow read: if isUnionReaderFor(resource.data.get('missionId', resource.data.get('mission', '')));
+      allow get: if isValidId(regionId) && isSignedIn() && (!isUnionObserver() || isUnionReaderFor(existing().get('missionId', '')));
+      allow list: if isSignedIn() && (!isUnionObserver() || isUnionReaderFor(existing().get('missionId', '')));
+      allow create: if isValidId(regionId) && isValidRegion(incoming()) && isMissionAdminFor(incoming().missionId) &&
+        exists(/databases/$(database)/documents/missions/$(incoming().missionId)) &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(regionId) && isValidRegion(incoming()) && isMissionAdminFor(existing().missionId) &&
+        incoming().missionId == existing().missionId &&
+        incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isValidId(regionId) && isAdmin();
+    }
 
-      // Only admins can delete users
+    // Districts
+    match /districts/{districtId} {
+      allow read: if isUnionReaderFor(resource.data.get('missionId', resource.data.get('mission', '')));
+      allow get: if isValidId(districtId) && isSignedIn() && (!isUnionObserver() || isUnionReaderFor(existing().get('missionId', '')));
+      allow list: if isSignedIn() && (!isUnionObserver() || isUnionReaderFor(existing().get('missionId', '')));
+      allow create: if isValidId(districtId) && isValidDistrict(incoming()) && isMissionAdminFor(incoming().missionId) &&
+        exists(/databases/$(database)/documents/regions/$(incoming().regionId)) &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(districtId) && isValidDistrict(incoming()) && isMissionAdminFor(existing().missionId) &&
+        incoming().missionId == existing().missionId &&
+        incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isValidId(districtId) && isAdmin();
+    }
+
+    // Churches
+    match /churches/{churchId} {
+      // Pastors maintain contact/membership details, never assignments or ownership.
+      allow update: if isValidId(churchId) && hasRole(callerDoc(), ['district_pastor', 'districtPastor']) && isDistrictPastorFor(existing().districtId) &&
+        callerMissionId() == existing().missionId &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'churchName', 'address', 'elderName', 'elderEmail', 'elderPhone', 'status', 'memberCount', 'updatedAt']) &&
+        incoming().name is string && incoming().name.size() > 0 && incoming().name.size() <= 160 && incoming().churchName == incoming().name &&
+        validOptStr(incoming(), 'elderName', 160) && validOptStr(incoming(), 'elderEmail', 200) && validOptStr(incoming(), 'elderPhone', 40) &&
+        nullableOptStr(incoming(), 'address', 1000) && incoming().status in ['organizedChurch', 'company', 'group'] &&
+        validOptInt(incoming(), 'memberCount', 0, 100000) && incoming().updatedAt == request.time;
+      allow read: if isUnionReaderFor(resource.data.get('missionId', resource.data.get('mission', '')));
+      allow get: if isValidId(churchId) && isSignedIn() && (!isUnionObserver() || isUnionReaderFor(existing().get('missionId', '')));
+      allow list: if isSignedIn() && (!isUnionObserver() || isUnionReaderFor(existing().get('missionId', '')));
+      allow create: if incoming().keys().hasOnly(churchKeys()) && isValidId(churchId) && isValidChurch(incoming()) && isMissionAdminFor(incoming().missionId) &&
+        get(/databases/$(database)/documents/districts/$(incoming().districtId)).data.missionId == incoming().missionId &&
+        get(/databases/$(database)/documents/districts/$(incoming().districtId)).data.regionId == incoming().regionId &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if incoming().diff(existing()).affectedKeys().hasOnly(churchKeys()) && isValidId(churchId) && isValidChurch(incoming()) && isMissionAdminFor(userMission(existing())) &&
+        incoming().missionId == userMission(existing()) &&
+        get(/databases/$(database)/documents/districts/$(incoming().districtId)).data.missionId == incoming().missionId &&
+        get(/databases/$(database)/documents/districts/$(incoming().districtId)).data.regionId == incoming().regionId &&
+        (existing().get('createdAt', null) == null ? incoming().createdAt == request.time : incoming().createdAt == existing().createdAt) && incoming().updatedAt == request.time;
+      allow delete: if isValidId(churchId) && isAdmin();
+    }
+
+    // Staff Directory
+    match /staff/{staffId} {
+      allow read: if isUnionReaderFor(resource.data.get('missionId', resource.data.get('mission', '')));
+      allow get: if isValidId(staffId) && isSignedIn() && (!isUnionObserver() || isUnionReaderFor(existing().get('missionId', '')));
+      allow list: if isSignedIn() && (!isUnionObserver() || isUnionReaderFor(existing().get('missionId', '')));
+      allow create: if incoming().keys().hasOnly(staffKeys()) && isValidId(staffId) && isValidStaff(incoming()) && isMissionAdminFor(incoming().missionId) &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if incoming().diff(existing()).affectedKeys().hasOnly(staffKeys()) && isValidId(staffId) && isValidStaff(incoming()) && isMissionAdminFor(userMission(existing())) &&
+        incoming().missionId == userMission(existing()) &&
+        (existing().get('createdAt', null) == null ? incoming().createdAt == request.time : incoming().createdAt == existing().createdAt) && incoming().updatedAt == request.time;
+      allow delete: if isValidId(staffId) && isAdmin();
+    }
+
+    // Departments Directory
+    match /departments/{departmentId} {
+      allow read: if isUnionReaderFor(existing().get('missionId', ''));
+      allow get: if isValidId(departmentId) && isSignedIn() && (!isUnionObserver() || isUnionReaderFor(existing().get('missionId', '')));
+      allow list: if isSignedIn() && (!isUnionObserver() || isUnionReaderFor(existing().get('missionId', '')));
+      allow create: if isValidId(departmentId) && isValidDepartment(incoming()) && isEditorInMission(incoming().missionId) &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(departmentId) && isValidDepartment(incoming()) && (isAdmin() || isEditorInMission(userMission(existing()))) &&
+        sameMissionReference(existing(), incoming().missionId) &&
+        (existing().get('createdAt', null) == null ? incoming().createdAt == request.time : incoming().createdAt == existing().createdAt) && incoming().updatedAt == request.time;
+      allow delete: if isValidId(departmentId) && isAdmin();
+    }
+
+    // Financial Reports (Church Treasurer + Mission Leadership)
+    match /financial_reports/{reportId} {
+      // Numeric legacy records use the same district boundary as canonical edits.
+      allow update: if !hasRole(callerDoc(), ['churchTreasurer', 'church_treasurer']) && existing().month is int && isValidId(reportId) &&
+        hasRole(callerDoc(), ['district_pastor', 'districtPastor']) && isDistrictPastorFor(existing().districtId) && callerMissionId() == existing().missionId &&
+        churchMatchesFinancial(existing()) && isValidFinancialReport(incoming()) &&
+        existing().status in ['draft', 'submitted'] && incoming().status in ['draft', 'submitted'] &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['tithe', 'combinedBudget', 'missionOffering', 'localChurchOffering', 'specialOffering', 'totalIncome', 'notes', 'status', 'history', 'updatedAt']) &&
+        incoming().updatedAt == request.time;
+      allow read: if isUnionReaderFor(resource.data.get('missionId', resource.data.get('mission', '')));
+      allow read: if !isUnionObserver() && isActiveUser() && isDistrictFinancialReader(existing());
+      allow create: if (isActiveWriter() || isActiveTreasurerWriter()) && isValidId(reportId) && validCanonicalFinancial(incoming(), reportId) &&
+        incoming().keys().hasOnly(canonicalFinancialKeys()) && incoming().submittedBy == request.auth.uid &&
+        incoming().createdAt == request.time && churchMatchesFinancial(incoming()) &&
+        (isLedgerTreasurerFor(incoming().churchId) || isMissionAdminFor(incoming().missionId) || isDistrictPastorFor(incoming().districtId));
+      allow update: if existing().month is timestamp && (isActiveWriter() || isActiveTreasurerWriter()) && isValidId(reportId) && validCanonicalFinancial(incoming(), reportId) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(canonicalFinancialKeys()) &&
+        incoming().churchId == existing().churchId && incoming().missionId == existing().missionId &&
+        incoming().districtId == existing().districtId && incoming().month == existing().month && incoming().year == existing().year &&
+        incoming().createdAt == existing().createdAt && incoming().submittedBy == existing().submittedBy &&
+        !(existing().status in ['approved', 'verified']) && churchMatchesFinancial(incoming()) &&
+        (isLedgerTreasurerFor(existing().churchId) || isMissionAdminFor(existing().missionId) || isDistrictPastorFor(existing().districtId));
+      allow get: if !isUnionObserver() && isValidId(reportId) && (isActiveUser() || isActiveTreasurerWriter()) && (
+        isAdmin() ||
+        existing().submittedBy == request.auth.uid ||
+        isLedgerTreasurerFor(existing().churchId) ||
+        isMissionLeadershipFor(existing().get('missionId', ''))
+      );
+      allow list: if !isUnionObserver() && (isActiveUser() || isActiveTreasurerWriter()) && (
+        isAdmin() ||
+        existing().submittedBy == request.auth.uid ||
+        (hasRole(callerDoc(), ['church_treasurer', 'churchTreasurer']) && existing().churchId == callerDoc().get('churchId', '')) ||
+        isMissionLeadershipFor(existing().get('missionId', ''))
+      );
+      allow create: if !hasRole(callerDoc(), ['churchTreasurer', 'church_treasurer']) && isValidId(reportId) && isActiveWriter() &&
+        isValidFinancialReport(incoming()) &&
+        incoming().submittedBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/churches/$(incoming().churchId)) && (
+          isMissionAdminFor(incoming().missionId) ||
+          isChurchTreasurerFor(incoming().churchId)
+        );
+      allow update: if !hasRole(callerDoc(), ['churchTreasurer', 'church_treasurer']) && isValidId(reportId) && isActiveWriter() &&
+        isValidFinancialReport(incoming()) &&
+        incoming().churchId == existing().churchId &&
+        incoming().missionId == existing().missionId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isMissionAdminFor(existing().missionId) ||
+          (
+            isChurchTreasurerFor(existing().churchId) &&
+            existing().status != 'verified' &&
+            incoming().status in ['draft', 'submitted']
+          )
+        );
+      // Treasurers may delete their own church's reports regardless of
+      // status — the shift to ledger-based entry means these canonical
+      // reports are now fully derived from church_ledger_entries, so
+      // deleting one here is non-destructive: the next ledger write just
+      // recreates it from the same entries.
+      allow delete: if isValidId(reportId) &&
+        (isAdmin() || (isActiveTreasurerWriter() && isLedgerTreasurerFor(existing().churchId)));
+    }
+
+    // Flutter FAM documents carry reportId and ISO dates; access follows the parent report.
+    function canonicalFamKeys() {
+      return ['id', 'reportId', 'buildingFund', 'welfareFund', 'missionFund', 'educationFund', 'youthFund', 'childrenFund', 'womenMinistryFund', 'menMinistryFund', 'seniorMinistryFund', 'musicMinistryFund', 'otherIncome', 'maintenanceFund', 'utilitiesFund', 'insuranceFund', 'salaries', 'rent', 'supplies', 'transportation', 'communication', 'printing', 'equipment', 'otherExpenses', 'notes', 'createdAt', 'updatedAt'];
+    }
+    function validFamAmount(data, key) {
+      return data.get(key, null) == null || (data[key] is number && data[key] >= 0);
+    }
+    function validCanonicalFam(data, famId) {
+      return data.id == famId && isValidId(data.reportId) &&
+        (data.get('createdAt', null) == null || (data.createdAt is string && data.createdAt.size() >= 19 && data.createdAt.size() <= 40)) &&
+        data.updatedAt is string && data.updatedAt.size() >= 19 && data.updatedAt.size() <= 40 &&
+        nullableOptStr(data, 'notes', 2000) &&
+        validFamAmount(data, 'buildingFund') &&
+        validFamAmount(data, 'welfareFund') &&
+        validFamAmount(data, 'missionFund') &&
+        validFamAmount(data, 'educationFund') &&
+        validFamAmount(data, 'youthFund') &&
+        validFamAmount(data, 'childrenFund') &&
+        validFamAmount(data, 'womenMinistryFund') &&
+        validFamAmount(data, 'menMinistryFund') &&
+        validFamAmount(data, 'seniorMinistryFund') &&
+        validFamAmount(data, 'musicMinistryFund') &&
+        validFamAmount(data, 'otherIncome') &&
+        validFamAmount(data, 'maintenanceFund') &&
+        validFamAmount(data, 'utilitiesFund') &&
+        validFamAmount(data, 'insuranceFund') &&
+        validFamAmount(data, 'salaries') &&
+        validFamAmount(data, 'rent') &&
+        validFamAmount(data, 'supplies') &&
+        validFamAmount(data, 'transportation') &&
+        validFamAmount(data, 'communication') &&
+        validFamAmount(data, 'printing') &&
+        validFamAmount(data, 'equipment') &&
+        validFamAmount(data, 'otherExpenses');
+    }
+    function canReadLinkedFam(reportId) {
+      let parent = get(/databases/$(database)/documents/financial_reports/$(reportId)).data;
+      let caller = callerDoc();
+      let role = caller.get('userRole', '');
+      return isActiveUser() && (role in ['union_maum', 'unionMAUM', 'unionmaum'] ? isUnionReaderFor(parent.get('missionId', '')) :
+        role in ['super_admin', 'superAdmin', 'superadmin', 'admin'] || parent.get('submittedBy', '') == request.auth.uid ||
+        (role in ['mission_admin', 'missionAdmin', 'missionPresident', 'director', 'officer', 'ministerial_secretary', 'ministerialSecretary'] && userMission(caller) == parent.get('missionId', '')) ||
+        (role in ['district_pastor', 'districtPastor'] && userMission(caller) == parent.get('missionId', '') && caller.get('districtId', caller.get('district', '')) == parent.get('districtId', '')) ||
+        (role in ['church_treasurer', 'churchTreasurer'] && caller.get('churchId', '') == parent.get('churchId', '')));
+    }
+    function canWriteLinkedFam(reportId) {
+      let parent = get(/databases/$(database)/documents/financial_reports/$(reportId)).data;
+      let caller = callerDoc();
+      let role = caller.get('userRole', '');
+      return isActiveWriter() && !(parent.get('status', '') in ['approved', 'verified']) && churchMatchesFinancial(parent) &&
+        (role in ['super_admin', 'superAdmin', 'superadmin', 'admin'] ||
+          (role in ['mission_admin', 'missionAdmin', 'missionPresident'] && userMission(caller) == parent.missionId) ||
+          (role in ['district_pastor', 'districtPastor'] && userMission(caller) == parent.missionId && caller.get('districtId', caller.get('district', '')) == parent.districtId) ||
+          (role in ['church_treasurer', 'churchTreasurer'] && caller.get('churchId', '') == parent.churchId));
+    }
+
+    // FAM Data (1:1 linked to Financial Report)
+    match /fam_data/{famId} {
+      allow get: if isActiveWriter() && !exists(/databases/$(database)/documents/fam_data/$(famId));
+      allow read: if isValidId(existing().get('reportId', '')) && canReadLinkedFam(existing().reportId);
+      allow create: if validCanonicalFam(incoming(), famId) && incoming().keys().hasOnly(canonicalFamKeys()) && canWriteLinkedFam(incoming().reportId);
+      allow update: if validCanonicalFam(incoming(), famId) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(canonicalFamKeys()) &&
+        incoming().reportId == existing().reportId && incoming().createdAt == existing().get('createdAt', null) &&
+        !('funds' in existing()) && !('expenses' in existing()) && canWriteLinkedFam(existing().reportId);
+      allow read: if isUnionReaderFor(resource.data.get('missionId', resource.data.get('mission', '')));
+      allow get: if !isUnionObserver() && isValidId(famId) && isActiveUser() && (
+        existing().submittedBy == request.auth.uid ||
+        isChurchTreasurerFor(existing().churchId) ||
+        isMissionLeadershipFor(existing().get('missionId', ''))
+      );
+      allow list: if !isUnionObserver() && isActiveUser() && (
+        existing().submittedBy == request.auth.uid ||
+        (hasRole(callerDoc(), ['church_treasurer', 'churchTreasurer']) && existing().churchId == callerDoc().get('churchId', '')) ||
+        isMissionLeadershipFor(existing().get('missionId', ''))
+      );
+      allow create: if isValidId(famId) && isActiveWriter() &&
+        isValidFamData(incoming()) &&
+        incoming().submittedBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time && (
+          isMissionAdminFor(incoming().missionId) ||
+          isChurchTreasurerFor(incoming().churchId)
+        );
+      allow update: if isValidId(famId) && isActiveWriter() &&
+        isValidFamData(incoming()) &&
+        incoming().reportId == existing().reportId &&
+        incoming().churchId == existing().churchId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isMissionAdminFor(existing().missionId) ||
+          isChurchTreasurerFor(existing().churchId)
+        );
+      allow delete: if isValidId(famId) && isAdmin();
+    }
+
+    function validDepartmentTemplate(data) {
+      return data.keys().hasAll(['key', 'name', 'isActive', 'order', 'steps', 'createdAt', 'updatedAt', 'createdBy']) &&
+        data.keys().hasOnly(['key', 'name', 'description', 'isActive', 'order', 'steps', 'createdAt', 'updatedAt', 'createdBy']) &&
+        data.key is string && data.key.matches('^[a-z][a-z0-9_]{0,63}$') &&
+        data.name is string && data.name.size() > 0 && data.name.size() <= 160 &&
+        validOptStr(data, 'description', 4000) && data.isActive is bool && data.order is number &&
+        data.steps is list && data.steps.size() > 0 && data.steps.size() <= 20 &&
+        data.createdAt is timestamp && data.updatedAt is timestamp && isValidId(data.createdBy);
+    }
+    match /department_report_templates/{templateId} {
+      allow read: if isActiveUser();
+      allow create: if isAdmin() && isValidId(templateId) && validDepartmentTemplate(incoming()) && incoming().createdBy == request.auth.uid;
+      allow update: if isAdmin() && validDepartmentTemplate(incoming()) && incoming().key == existing().key &&
+        incoming().createdAt == existing().createdAt && incoming().createdBy == existing().createdBy;
       allow delete: if isAdmin();
     }
-
-    // Departments collection (legacy structure)
-    match /departments/{departmentId} {
-      // Anyone can read departments
-      allow read: if true;
-
-      // Only admins can create, update, or delete departments
-      allow create, update, delete: if isAdmin();
+    function dynamicDepartmentKeys() {
+      return ['id', 'churchId', 'churchName', 'districtId', 'missionId', 'year', 'quarter', 'templateId',
+        'departmentKey', 'departmentName', 'submittedBy', 'submittedByName', 'submittedAt', 'createdAt',
+        'updatedAt', 'editedBy', 'values', 'templateSnapshot', 'templateRevision', 'templateUpdatedAt', 'status'];
     }
-    
-    // Unions sit above Mission in the hierarchy (Union -> Mission -> Region
-    // -> District -> Church). Field shape is shared with the companion
-    // React/web app (PastorPro-React) — keep isValidUnion in sync with that
-    // app's `unionHotfixValid`/`isValidUnion` so neither side's deploy can
-    // silently loosen or break the other's validation for this collection.
-    function isValidUnion(data) {
-      return data.keys().hasAll(['name', 'code', 'isActive', 'createdAt', 'updatedAt']) &&
-        data.keys().hasOnly(['name', 'code', 'country', 'headquarters', 'isActive', 'createdAt', 'updatedAt']) &&
-        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
-        data.code is string && data.code.size() >= 1 && data.code.size() <= 24 &&
-        (!('country' in data) || (data.country is string && data.country.size() <= 80)) &&
-        (!('headquarters' in data) || (data.headquarters is string && data.headquarters.size() <= 200)) &&
-        data.isActive is bool && data.createdAt is timestamp && data.updatedAt is timestamp;
+    function validDynamicDepartment(data, reportId) {
+      let template = get(/databases/$(database)/documents/department_report_templates/$(data.templateId)).data;
+      return data.id == reportId && isValidId(data.churchId) && isValidId(data.districtId) && isValidId(data.missionId) &&
+        data.churchName is string && data.churchName.size() > 0 && data.churchName.size() <= 160 &&
+        data.year is int && data.year >= 2000 && data.year <= 2100 && data.quarter in [1, 2, 3, 4] &&
+        data.departmentKey == template.key && data.departmentName is string && data.departmentName.size() <= 160 && template.isActive == true &&
+        data.values is map && data.values.size() <= 800 && data.submittedBy is string && data.submittedByName is string &&
+        data.createdAt is timestamp && data.submittedAt is timestamp && data.updatedAt is timestamp && data.editedBy == request.auth.uid &&
+        (!('templateSnapshot' in data) || (data.templateSnapshot is map && data.templateSnapshot.key == template.key)) &&
+        (!('templateUpdatedAt' in data) || data.templateUpdatedAt == template.updatedAt);
     }
 
-    match /unions/{unionId} {
-      allow read: if isAuthenticated();
-      allow create: if isAdmin() && isApprovedUser() && isValidUnion(request.resource.data) &&
-        request.resource.data.createdAt == request.time && request.resource.data.updatedAt == request.time;
-      allow update: if isAdmin() && isApprovedUser() && isValidUnion(request.resource.data) &&
-        request.resource.data.createdAt == resource.data.createdAt && request.resource.data.updatedAt == request.time;
-      // Matches the live rule's intent: only Super Admin can delete a Union.
-      allow delete: if isSuperAdmin() && isApprovedUser();
+    // Quarterly Department Reports (Deterministic ID: {churchId}_{year}_Q{quarter}_{department})
+    match /quarterly_department_reports/{reportId} {
+      allow read: if isUnionReaderFor(resource.data.get('missionId', resource.data.get('mission', '')));
+      allow read: if !isUnionObserver() && isActiveUser() && isDistrictFinancialReader(existing());
+      allow create: if isActiveWriter() && isValidId(reportId) && validDynamicDepartment(incoming(), reportId) &&
+        incoming().keys().hasOnly(dynamicDepartmentKeys()) && incoming().submittedBy == request.auth.uid &&
+        churchMatchesFinancial(incoming()) && (isAdmin() || isDistrictPastorFor(incoming().districtId));
+      allow update: if isActiveWriter() && isValidId(reportId) && validDynamicDepartment(incoming(), reportId) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(dynamicDepartmentKeys()) &&
+        incoming().churchId == existing().churchId && incoming().missionId == existing().missionId && incoming().districtId == existing().districtId &&
+        incoming().year == existing().year && incoming().quarter == existing().quarter &&
+        incoming().submittedBy == existing().submittedBy && incoming().createdAt == existing().createdAt &&
+        ((!('departmentKey' in existing()) &&
+          (incoming().departmentKey == existing().get('department', '') || (incoming().departmentKey == 'kanak_kanak' && existing().get('department', '') == 'kanakKanak'))) || incoming().departmentKey == existing().get('departmentKey', '')) &&
+        churchMatchesFinancial(incoming()) && (isAdmin() || isDistrictPastorFor(incoming().districtId));
+
+      allow get: if !isUnionObserver() && isValidId(reportId) && isActiveUser() && (
+        isAdmin() ||
+        existing().submittedBy == request.auth.uid ||
+        isDistrictPastorFor(existing().districtId) ||
+        isMissionLeadershipFor(existing().get('missionId', ''))
+      );
+      allow list: if !isUnionObserver() && isActiveUser() && (
+        isAdmin() ||
+        existing().submittedBy == request.auth.uid ||
+        (hasRole(callerDoc(), ['district_pastor', 'districtPastor']) && existing().districtId == callerDistrictId()) ||
+        isMissionLeadershipFor(existing().get('missionId', ''))
+      );
+      allow create: if isValidId(reportId) && isActiveWriter() &&
+        isValidQuarterlyReport(incoming()) &&
+        incoming().submittedBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/churches/$(incoming().churchId)) && (
+          isMissionAdminFor(incoming().missionId) ||
+          isDistrictPastorFor(incoming().districtId)
+        );
+      allow update: if isValidId(reportId) && isActiveWriter() &&
+        isValidQuarterlyReport(incoming()) &&
+        incoming().churchId == existing().churchId &&
+        incoming().missionId == existing().missionId &&
+        incoming().districtId == existing().districtId &&
+        incoming().submittedBy == existing().submittedBy &&
+        incoming().department == existing().department &&
+        incoming().year == existing().year &&
+        incoming().quarter == existing().quarter &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isMissionAdminFor(existing().missionId) ||
+          isDistrictPastorFor(existing().districtId)
+        );
+      allow delete: if isValidId(reportId) && isAdmin();
     }
 
-    // Per-mission license records (Phase 1: record-keeping only, no feature
-    // gating reads this collection). Write access is Super Admin only — a
-    // mission's own Admin must never be able to mark its own license
-    // "active" for free.
+    // Church treasurer ledger: Sabbath-by-Sabbath debit/credit entries.
+    // Deliberately no isMissionAdmin()/isMissionPresident()/isMinisterialSecretary()/
+    // isOfficer()/isDirector() clause anywhere in this block — mission-level
+    // roles must never read ledger detail, only the derived monthly tithe/
+    // offerings total synced into financial_reports above. District pastor
+    // access is read-only (no write branch), matching district-level
+    // visibility without edit rights.
+    match /church_ledger_entries/{entryId} {
+      // isChurchTreasurer()/isUserChurch()/isTreasurerForChurch() are
+      // independent OR'd conditions here, deliberately NOT nested as
+      // isChurchTreasurer() && (...) — some treasurer accounts in this
+      // project only have the legacy isChurchTreasurer==true boolean flag
+      // set (no userRole/role/roleTitle string value), which is exactly
+      // what isChurchTreasurer() checks for and nothing else, so AND-ing
+      // it in front of the churchId match denies them even when their
+      // churchId correctly matches. canSubmitOwnFinancialReport (the
+      // working precedent for financial_reports) treats its churchId-match
+      // fallback the same way: as its own top-level OR branch, never
+      // gated behind isChurchTreasurer() being independently true.
+      allow read: if isAuthenticated() &&
+                     (isAdmin() ||
+                      isUserChurch(resource.data.churchId) ||
+                      isChurchTreasurer() ||
+                      (isDistrictPastor() && (
+                        resource.data.districtId == userDistrictId() ||
+                        isChurchInUserDistrict(resource.data.churchId)
+                      )) ||
+                      resource.data.submittedBy == request.auth.uid);
+
+      allow create: if isAuthenticated() && isApprovedUser() &&
+                     request.resource.data.submittedBy == request.auth.uid &&
+                     (isAdmin() ||
+                      isUserChurch(request.resource.data.churchId) ||
+                      isChurchTreasurer() ||
+                      isTreasurerForChurch(request.resource.data.churchId)) &&
+                     (isAdmin() || !monthIsFinalized(request.resource.data.churchId, request.resource.data.date)) &&
+                     (isAdmin() || !churchExists(request.resource.data.churchId) ||
+                      !missionLicenseBlocksCreate(churchData(request.resource.data.churchId).get('missionId', null)));
+
+      allow update: if isAuthenticated() &&
+                     // Ownership (submittedBy == uid, enforced at create time)
+                     // is sufficient on its own here — no role check needed,
+                     // for the same reason the create rule above doesn't
+                     // gate the churchId-match branch behind isChurchTreasurer().
+                     (isAdmin() || request.auth.uid == resource.data.submittedBy) &&
+                     request.resource.data.submittedBy == resource.data.submittedBy &&
+                     (isAdmin() || !monthIsFinalized(resource.data.churchId, resource.data.date));
+
+      allow delete: if isAdmin() ||
+                     (request.auth.uid == resource.data.submittedBy &&
+                      !monthIsFinalized(resource.data.churchId, resource.data.date));
+    }
+
+
+    // Borang B Monthly Pastoral Reports
+    match /borang_b_reports/{reportId} {
+      allow read: if !hasRole(callerDoc(), ['churchTreasurer', 'church_treasurer']) && isUnionReaderFor(resource.data.get('missionId', resource.data.get('mission', '')));
+      allow read: if !hasRole(callerDoc(), ['churchTreasurer', 'church_treasurer']) && !isUnionObserver() && isActiveUser() && hasRole(callerDoc(), ['district_pastor', 'districtPastor']) && isValidId(callerDistrictId()) && existing().get('districtId', '') == callerDistrictId();
+      allow get: if !hasRole(callerDoc(), ['churchTreasurer', 'church_treasurer']) && !isUnionObserver() && isValidId(reportId) && isActiveUser() && (
+        existing().userId == request.auth.uid ||
+        isMissionLeadershipFor(existing().get('missionId', ''))
+      );
+      allow list: if !hasRole(callerDoc(), ['churchTreasurer', 'church_treasurer']) && !isUnionObserver() && isActiveUser() && (
+        existing().userId == request.auth.uid ||
+        isMissionLeadershipFor(existing().get('missionId', ''))
+      );
+      allow create: if !hasRole(callerDoc(), ['churchTreasurer', 'church_treasurer']) && isValidId(reportId) && isActiveWriter() &&
+        isValidBorangB(incoming()) && incoming().keys().hasOnly(borangBKeys()) &&
+        incoming().id == reportId && incoming().userId == request.auth.uid;
+      allow update: if !hasRole(callerDoc(), ['churchTreasurer', 'church_treasurer']) && isValidId(reportId) && isActiveWriter() &&
+        isValidBorangB(incoming()) && incoming().diff(existing()).affectedKeys().hasOnly(borangBKeys()) &&
+        incoming().id == reportId && incoming().userId == existing().userId &&
+        (incoming().createdAt == existing().createdAt || (existing().month is int && existing().createdAt is timestamp)) && (
+          existing().userId == request.auth.uid ||
+          isAdmin()
+        );
+      allow delete: if !hasRole(callerDoc(), ['churchTreasurer', 'church_treasurer']) && isValidId(reportId) && isActiveWriter() && (
+        existing().userId == request.auth.uid || isAdmin()
+      );
+    }
+
+    // Pastoral Activities
+    match /activities/{activityId} {
+      allow read: if isUnionReaderFor(resource.data.get('missionId', resource.data.get('mission', '')));
+      allow get: if !isUnionObserver() && isValidId(activityId) && isActiveUser() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if !isUnionObserver() && isActiveUser() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(activityId) && isActiveWriter() &&
+        isValidActivity(incoming()) &&
+        incoming().userId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(activityId) && isActiveWriter() &&
+        isValidActivity(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          existing().userId == request.auth.uid || isAdmin()
+        );
+      allow delete: if isValidId(activityId) && isActiveWriter() && (
+        existing().userId == request.auth.uid || isAdmin()
+      );
+    }
+
+    // Pastoral Appointments
+    match /appointments/{appointmentId} {
+      allow read: if isUnionReaderFor(resource.data.get('missionId', resource.data.get('mission', '')));
+      allow get: if !isUnionObserver() && isValidId(appointmentId) && isActiveUser() && existing().userId == request.auth.uid;
+      allow list: if !isUnionObserver() && isActiveUser() && existing().userId == request.auth.uid;
+      allow create: if isValidId(appointmentId) && isActiveWriter() &&
+        isValidAppointment(incoming()) &&
+        incoming().userId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(appointmentId) && isActiveWriter() &&
+        isValidAppointment(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        existing().userId == request.auth.uid;
+      allow delete: if isValidId(appointmentId) && isActiveWriter() && existing().userId == request.auth.uid;
+    }
+
+    // Ministry Team & Church Elders
+    match /ministry_team/{memberId} {
+      allow read: if isUnionReaderFor(resource.data.get('missionId', resource.data.get('mission', '')));
+      allow get: if !isUnionObserver() && isValidId(memberId) && isActiveUser() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if !isUnionObserver() && isActiveUser() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(memberId) && isActiveWriter() &&
+        isValidMinistryTeamMember(incoming()) &&
+        incoming().userId == request.auth.uid &&
+        exists(/databases/$(database)/documents/missions/$(incoming().missionId)) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(memberId) && isActiveWriter() &&
+        isValidMinistryTeamMember(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (existing().userId == request.auth.uid || isAdmin());
+      allow delete: if isValidId(memberId) && isActiveWriter() && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    // Personal To-Dos
+    match /todos/{todoId} {
+      allow read: if isUnionReaderFor(resource.data.get('missionId', resource.data.get('mission', '')));
+      allow get: if !isUnionObserver() && isValidId(todoId) && isActiveUser() && existing().userId == request.auth.uid;
+      allow list: if !isUnionObserver() && isActiveUser() && existing().userId == request.auth.uid;
+      allow create: if isValidId(todoId) && isActiveWriter() &&
+        isValidTodo(incoming()) &&
+        incoming().userId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(todoId) && isActiveWriter() &&
+        isValidTodo(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        existing().userId == request.auth.uid;
+      allow delete: if isValidId(todoId) && isActiveWriter() && existing().userId == request.auth.uid;
+    }
+
+    // Personal / Local Events
+    match /events/{eventId} {
+      allow read: if isUnionReaderFor(resource.data.get('missionId', resource.data.get('mission', '')));
+      allow get: if !isUnionObserver() && isValidId(eventId) && isActiveUser() && existing().userId == request.auth.uid;
+      allow list: if !isUnionObserver() && isActiveUser() && existing().userId == request.auth.uid;
+      allow create: if isValidId(eventId) && isActiveWriter() &&
+        isValidEvent(incoming()) &&
+        incoming().userId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(eventId) && isActiveWriter() &&
+        isValidEvent(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        existing().userId == request.auth.uid;
+      allow delete: if isValidId(eventId) && isActiveWriter() && existing().userId == request.auth.uid;
+    }
+
+    // Mission-Wide Global Events
+    match /global_events/{eventId} {
+      allow read: if isUnionReaderFor(existing().get('missionId', ''));
+      allow get: if !isUnionObserver() && isValidId(eventId) && isActiveUser() && (isAdmin() || existing().missionId == callerMissionId() || isUnionReaderFor(existing().missionId));
+      allow list: if !isUnionObserver() && isActiveUser() && (isAdmin() || existing().missionId == callerMissionId() || isUnionReaderFor(existing().missionId));
+      allow create: if isValidId(eventId) && isValidGlobalEvent(incoming()) &&
+        isEditorInMission(incoming().missionId) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(eventId) && isValidGlobalEvent(incoming()) &&
+        (isAdmin() || isEditorInMission(existing().get('missionId', ''))) &&
+        incoming().missionId == existing().get('missionId', incoming().missionId) &&
+        incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isValidId(eventId) && isAdmin();
+    }
+
+    // Shared Resources
+    match /resources/{resourceId} {
+      allow read: if isUnionReaderFor(existing().get('missionId', ''));
+      allow get: if !isUnionObserver() && isValidId(resourceId) && isActiveUser() && (isAdmin() || existing().missionId == callerMissionId() || isUnionReaderFor(existing().missionId));
+      allow list: if !isUnionObserver() && isActiveUser() && (isAdmin() || existing().missionId == callerMissionId() || isUnionReaderFor(existing().missionId));
+      allow create: if isValidId(resourceId) && isValidResource(incoming()) &&
+        isEditorInMission(incoming().missionId) &&
+        incoming().uploadedBy == request.auth.uid &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(resourceId) && isValidResource(incoming()) &&
+        (isAdmin() || isEditorInMission(userMission(existing()))) &&
+        incoming().missionId == existing().missionId &&
+        incoming().createdAt == existing().get('createdAt', existing().get('uploadedAt', incoming().createdAt)) && incoming().updatedAt == request.time;
+      allow delete: if isValidId(resourceId) && isAdmin();
+    }
+
+    function approvedRequestHasTarget(requestId) {
+      let target = incoming().targetId;
+      let type = existing().get('type', 'church');
+      let path = type == 'region' ? 'regions' : type == 'district' ? 'districts' : 'churches';
+      let entity = getAfter(/databases/$(database)/documents/$(path)/$(target)).data;
+      return isValidId(target) && entity.originRequestId == requestId && entity.missionId == existing().missionId &&
+        entity.name == existing().get('name', existing().get('churchName', ''));
+    }
+
+    function validMissionLicense(data) {
+      return data.keys().hasAll(['plan', 'status', 'billingCycle', 'churchCountAtBilling', 'monthlyAmount', 'currency', 'updatedBy', 'updatedAt']) &&
+        data.plan in ['standard', 'premium'] && data.status in ['trial', 'active', 'expired', 'cancelled'] &&
+        data.billingCycle in ['monthly', 'annual'] && data.currency == 'MYR' &&
+        data.churchCountAtBilling is int && data.churchCountAtBilling >= 0 && data.churchCountAtBilling <= 100000 &&
+        data.monthlyAmount is number && data.monthlyAmount >= 0 && data.monthlyAmount <= 10000000 &&
+        (!('setupFee' in data) || (data.setupFee is number && data.setupFee >= 0 && data.setupFee <= 10000000)) &&
+        validOptBool(data, 'setupFeePaid') && validOptStr(data, 'billingEmail', 200) && validOptStr(data, 'notes', 2000) &&
+        (!('startDate' in data) || data.startDate == null || data.startDate is timestamp) &&
+        (!('expiresAt' in data) || data.expiresAt == null || data.expiresAt is timestamp) &&
+        (data.get('startDate', null) == null || data.get('expiresAt', null) == null || data.expiresAt >= data.startDate) &&
+        data.updatedBy == request.auth.uid && data.updatedAt == request.time;
+    }
+    function licenseKeys() {
+      return ['plan', 'status', 'billingCycle', 'churchCountAtBilling', 'monthlyAmount', 'currency', 'setupFee', 'setupFeePaid', 'billingEmail', 'notes', 'startDate', 'expiresAt', 'updatedAt', 'updatedBy'];
+    }
     match /mission_licenses/{missionId} {
-      // Public-safe fields only (plan/status/dates) — shown to every member
-      // of the mission via the dashboard's informational status indicator.
-      allow read: if isAuthenticated() && (isAdmin() || userMissionId() == missionId);
-      allow create, update, delete: if isSuperAdmin();
-
-      // Billing specifics (amount, currency, notes, setup fee, billing
-      // email) — Admin/Super Admin only. Even a mission's own Mission Admin
-      // must not see these, matching the write restriction's own rationale
-      // above: a mission's own admin is never trusted with its own billing.
+      allow get: if isActiveUser() && (isSuperAdmin() || (!isUnionObserver() && callerMissionId() == missionId) || isUnionReaderFor(missionId));
+      allow list: if isSuperAdmin();
+      allow create: if isSuperAdmin() && exists(/databases/$(database)/documents/missions/$(missionId)) && validMissionLicense(incoming()) && incoming().keys().hasOnly(licenseKeys());
+      allow update: if isSuperAdmin() && exists(/databases/$(database)/documents/missions/$(missionId)) && validMissionLicense(incoming()) && incoming().diff(existing()).affectedKeys().hasOnly(licenseKeys());
+      allow delete: if false;
       match /billing/{billingDocId} {
         allow read: if isAdmin();
         allow create, update, delete: if isSuperAdmin();
       }
     }
 
-    // Missions collection (new mission-based structure)
-    match /missions/{missionId} {
-      // Allow anyone to read mission details (needed for registration page)
-      allow read: if true;
-      
-      // Only admins can create, update, or delete missions
-      allow create, update, delete: if isAdmin();
-      
-      // Function to get mission name from document
-      function getMissionName() {
-        return get(/databases/$(database)/documents/missions/$(missionId)).data.name;
-      }
-      
-      // Departments subcollection within missions
-      match /departments/{departmentId} {
-        // Anyone can read mission departments
-        allow read: if true;
-
-        // Only privileged roles can change department definitions and form URLs.
-        allow create, update, delete: if isAdmin() || isMissionAdmin();
-        
-        // Future enhancement: Mission-specific reports
-        match /reports/{reportId} {
-          // Anyone in the mission can read their mission's reports
-          allow read: if isMissionMember(getMissionName()) || isAdmin();
-          
-          // Only mission members and admins can create reports for their mission
-          allow create: if isMissionMember(getMissionName()) || isAdmin();
-          
-          // Only report creators and admins can update or delete reports
-          allow update, delete: if isAdmin() || 
-                               (isAuthenticated() && request.auth.uid == resource.data.createdBy);
-        }
-      }
+    // Onboarding Location Requests
+    match /locationRequests/{requestId} {
+      allow read: if isUnionReaderFor(resource.data.get('missionId', resource.data.get('mission', '')));
+      allow get: if !isUnionObserver() && isValidId(requestId) && isSignedIn() && (requestUser(existing()) == request.auth.uid || isMissionAdminFor(existing().get('missionId', '')));
+      allow list: if !isUnionObserver() && isSignedIn() && (requestUser(existing()) == request.auth.uid || isMissionAdminFor(existing().get('missionId', '')));
+      allow create: if !isUnionObserver() && isValidId(requestId) && isVerified() &&
+        isValidLocationRequest(incoming()) &&
+        requestUser(incoming()) == request.auth.uid &&
+        incoming().status == 'pending' &&
+        incoming().createdAt == request.time &&
+        (!('updatedAt' in incoming()) || incoming().updatedAt == request.time);
+      allow update: if isMissionAdminFor(existing().get('missionId', '')) && isValidLocationRequest(incoming()) &&
+        existing().status == 'pending' && incoming().status in ['approved', 'rejected'] &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'resolvedBy', 'resolvedAt', 'reviewedBy', 'updatedAt', 'targetId']) &&
+        incoming().resolvedBy == request.auth.uid && incoming().resolvedAt == request.time && incoming().updatedAt == request.time &&
+        (incoming().status == 'rejected' || approvedRequestHasTarget(requestId));
+      allow delete: if isValidId(requestId) && isAdmin();
     }
 
-    // App settings collection (for global app configuration)
+    // App Settings
     match /settings/{settingId} {
-      // Anyone authenticated can read settings
-      allow read: if isAuthenticated();
-
-      // Only admins can modify settings
-      allow create, update, delete: if isAdmin();
+      allow get: if isValidId(settingId) && isSignedIn();
+      allow list: if isSignedIn() && existing().key is string;
+      allow create: if isValidId(settingId) && isAdmin() && isValidSetting(incoming()) &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(settingId) && isAdmin() && isValidSetting(incoming()) &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(settingId) && isSuperAdmin();
     }
 
     // Email domain allowlist — must be readable before account creation (unauthenticated)
@@ -428,430 +1624,181 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
-    // Staff collection (centralized staff directory)
-    match /staff/{staffId} {
-      // Users can see staff/workers in their own mission. Admins can see all.
-      // District pastors can see staff in their district (query filters by district field).
-      allow read: if isAuthenticated() &&
-                    (isAdmin() ||
-                     isUserMissionValue(resource.data.mission) ||
-                     (isDistrictPastor() && resource.data.district == userDistrictId()));
-
-      // Only administrators can manage staff records. isApprovedUser() here
-      // matters because a still-pending Google account can otherwise
-      // self-declare an elevated role (missionAdmin/districtPastor) during
-      // onboarding — this keeps a write blocked until an admin approves them,
-      // not just until they claim a role.
-      allow create: if isAuthenticated() && isApprovedUser() &&
-                      canManageMissionValue(request.resource.data.mission);
-
-      allow update: if isAuthenticated() && isApprovedUser() &&
-                      canManageMissionValue(resource.data.mission) &&
-                      canManageMissionValue(request.resource.data.mission);
-
-      allow delete: if isAuthenticated() && isApprovedUser() &&
-                      canManageMissionValue(resource.data.mission);
-    }
-
-    // Regions collection (organizational structure)
-    match /regions/{regionId} {
-      // Allow anyone to read regions (needed for registration and onboarding)
-      allow read: if true;
-
-      // Only admins and mission admins can manage organizational regions.
-      // isApprovedUser() matters because a still-pending Google account can
-      // otherwise self-declare an elevated role during onboarding — this
-      // keeps the write blocked until an admin actually approves them.
-      allow create: if isAuthenticated() && isApprovedUser() &&
-                       isMissionScopedAdmin(request.resource.data.missionId);
-
-      // Keep region ownership inside the caller's authorized mission.
-      allow update: if isAuthenticated() && isApprovedUser() &&
-                       isMissionScopedAdmin(resource.data.missionId) &&
-                       request.resource.data.missionId == resource.data.missionId;
-
-      allow delete: if isApprovedUser() && isMissionScopedAdmin(resource.data.missionId);
-    }
-
-    // Districts collection (organizational structure)
-    match /districts/{districtId} {
-      // Districts are intentionally public (needed for registration and onboarding).
-      allow read: if true;
-
-      // Only admins and mission admins can manage organizational districts.
-      // isApprovedUser() matters because a still-pending Google account can
-      // otherwise self-declare an elevated role during onboarding — this
-      // keeps the write blocked until an admin actually approves them.
-      allow create: if isAuthenticated() && isApprovedUser() &&
-                       isMissionScopedAdmin(request.resource.data.missionId);
-
-      // Keep district ownership inside the caller's authorized mission.
-      allow update: if isAuthenticated() && isApprovedUser() &&
-                       isMissionScopedAdmin(resource.data.missionId) &&
-                       request.resource.data.missionId == resource.data.missionId;
-
-      allow delete: if isApprovedUser() && isMissionScopedAdmin(resource.data.missionId);
-    }
-
-    // Churches collection
-    match /churches/{churchId} {
-      // Allow authenticated users to read churches (needed for listings and assignments)
-      allow read: if isAuthenticated();
-
-      // Churches can be created by admins/mission admins in scope, or by a
-      // district pastor only inside their assigned district. isApprovedUser()
-      // matters because a still-pending Google account can otherwise
-      // self-declare an elevated role during onboarding — this keeps the
-      // write blocked until an admin actually approves them.
-      allow create: if isAuthenticated() && isApprovedUser() && (
-        isMissionScopedAdmin(request.resource.data.missionId) ||
-        isDistrictScopedPastor(request.resource.data.districtId)
-      );
-
-      // Keep church reassignment inside authorized scope. District pastors
-      // cannot move churches out of their own district.
-      allow update: if isAuthenticated() && isApprovedUser() && (
-        (isMissionScopedAdmin(resource.data.missionId) &&
-          request.resource.data.missionId == resource.data.missionId) ||
-        (isDistrictScopedPastor(resource.data.districtId) &&
-          request.resource.data.districtId == resource.data.districtId)
-      );
-
-      allow delete: if isApprovedUser() && isMissionScopedAdmin(resource.data.missionId);
-    }
-
-    // Financial Reports collection
-    match /financial_reports/{reportId} {
-      // Allow reads for admins, mission admins, district pastors (their district/mission), church treasurers (their church), or the report submitter.
-      // District pastors get two paths:
-      //   1. Report has districtId set correctly (new reports).
-      //   2. Report has districtId null but the church belongs to their district (old reports).
-      allow read: if isAuthenticated() &&
-                     (isAdmin() ||
-                      (isMissionAdmin() && resource.data.missionId == userMissionId()) ||
-                      (isMissionPresident() && resource.data.missionId == userMissionId()) ||
-                      (isDistrictPastor() && (
-                        resource.data.districtId == userDistrictId() ||
-                        isChurchInUserDistrict(resource.data.churchId)
-                      )) ||
-                      (isChurchTreasurer() && isUserChurch(resource.data.churchId)) ||
-                      resource.data.submittedBy == request.auth.uid);
-      // Allow creates for allowed roles within their scope. A new report is
-      // additionally blocked if the mission's license has lapsed — editing
-      // an existing one (the update rule below) is never gated this way.
-      allow create: if isAuthenticated() &&
-        canSubmitOwnFinancialReport(request.resource.data) &&
-        (isAdmin() || !missionLicenseBlocksCreate(request.resource.data.missionId));
-
-      // Allow updates for report owner, admins, mission admins, district pastors (their district/mission), and treasurers (their church)
-      allow update: if isAuthenticated() && (
-        canSubmitOwnFinancialReport(request.resource.data) ||
-        (canWriteFinancialReport(resource.data) &&
-          canWriteFinancialReport(request.resource.data))
-      ) && request.resource.data.submittedBy == resource.data.submittedBy;
-
-      // Only admins can delete financial reports
-      allow delete: if isAdmin();
-    }
-
-    // Admin-authored field definitions for quarterly department reports.
-    // District Pastors need read access to render the dynamic filler;
-    // only admins create/edit/delete a department's fields.
-    match /department_report_templates/{templateId} {
-      allow read: if true;
-
-      // Admin/Super Admin manage the shared global defaults (missionId ==
-      // null) AND every mission's own custom template. A Mission Admin may
-      // create a NEW custom template for their own mission only while that
-      // mission is on the Premium plan (mirrors requiresPremium() in
-      // lib/utils/license_gate.dart); editing/toggling/deleting a template
-      // their mission already has is never gated on Premium status, same
-      // "block new, not existing" rule as the rest of this license plan.
-      allow create: if isAdmin() ||
-        (isApprovedUser() && isMissionAdmin() &&
-          request.resource.data.missionId == userMissionId() &&
-          missionHasPremium(request.resource.data.missionId));
-      allow update, delete: if isAdmin() ||
-        (isApprovedUser() && isMissionAdmin() && resource.data.missionId == userMissionId());
-    }
-
-    // Quarterly Department Reports (Kanak-Kanak, Penatalayanan, ...) — submitted
-    // per church by District Pastors. Mirrors financial_reports' access shape.
-    match /quarterly_department_reports/{reportId} {
-      allow read: if isAuthenticated() &&
-                     (isAdmin() ||
-                      (isMissionAdmin() && resource.data.missionId == userMissionId()) ||
-                      (isMissionPresident() && resource.data.missionId == userMissionId()) ||
-                      (isDistrictPastor() && (
-                        resource.data.districtId == userDistrictId() ||
-                        isChurchInUserDistrict(resource.data.churchId)
-                      )) ||
-                      resource.data.submittedBy == request.auth.uid);
-
-      // Deterministic doc IDs mean create and update both happen via the same
-      // form flow (re-submitting overwrites), so they share one condition.
-      // `resource == null` is Firestore's own signal that this write is a
-      // create (the doc doesn't exist yet) even inside a combined rule —
-      // used here to gate only a genuinely new period's submission on a
-      // lapsed license, never an edit of one already submitted.
-      allow create, update: if isAuthenticated() && isApprovedUser() &&
-                     (isAdmin() ||
-                      (isDistrictPastor() && (
-                        request.resource.data.districtId == userDistrictId() ||
-                        isChurchInUserDistrict(request.resource.data.churchId)
-                      ))) &&
-                     (resource != null || isAdmin() ||
-                      !missionLicenseBlocksCreate(request.resource.data.missionId));
-
-      allow delete: if isAdmin();
-    }
-
-    // Borang B Reports (Monthly Ministerial Reports)
-    match /borang_b_reports/{reportId} {
-      // Allow list/get operations for different user types
-      // - Superadmin/Admin, MinisterialSecretary, Officer, and Director can read all reports (list and get)
-      // - Mission Admins can read reports for their own mission only
-      // - Regular users can list/get their own reports (with userId query filter)
-      
-      // List permission - allows querying the collection
-      // Regular users can list if they query with userId filter
-      // Admins/Mission-level staff can list all without filter
-      // District pastors can list reports for their own district
-      allow list: if isAuthenticated() && (
-                    resource.data.userId == request.auth.uid ||
-                    isAdmin() ||
-                    isSuperAdmin() ||
-                    (isMissionLevelReporter() && resource.data.missionId == userMissionId()) ||
-                    (isMissionAdmin() && resource.data.missionId == userMissionId()) ||
-                    (isDistrictPastor() && resource.data.districtId == userDistrictId())
-                  );
-
-      // Get permission - allows reading individual documents
-      allow get: if isAuthenticated() && (
-                    resource.data.userId == request.auth.uid ||
-                    isAdmin() ||
-                    isSuperAdmin() ||
-                    (isMissionLevelReporter() && resource.data.missionId == userMissionId()) ||
-                    (isMissionAdmin() && resource.data.missionId == userMissionId()) ||
-                    (isDistrictPastor() && resource.data.districtId == userDistrictId())
-                  );
-
-      // Authenticated users can create their own reports. A new report is
-      // additionally blocked if the mission's license has lapsed — editing
-      // an existing one (the update rule below) is never gated this way.
-      allow create: if isAuthenticated() && isApprovedUser() &&
-                      request.resource.data.userId == request.auth.uid &&
-                      (isAdmin() || !missionLicenseBlocksCreate(request.resource.data.missionId));
-
-      // Users can update their own reports
-      // Superadmin, MinisterialSecretary, Officer, and Director can update any report
-      allow update: if isAuthenticated() && isApprovedUser() &&
-                      (resource.data.userId == request.auth.uid ||
-                       isSuperAdmin() ||
-                       (isMissionLevelReporter() && resource.data.missionId == userMissionId())) &&
-                      request.resource.data.userId == resource.data.userId;
-
-      // Users can delete their own reports
-      // Superadmin, Admin, MinisterialSecretary, Officer, and Director can delete any reports
-      allow delete: if isAuthenticated() &&
-                      (resource.data.userId == request.auth.uid ||
-                       isSuperAdmin() ||
-                       isAdmin() ||
-                       (isMissionLevelReporter() && resource.data.missionId == userMissionId()));
-    }
-
-    // Admin Activity feed (used by Admin Dashboard Recent Activity)
+    // Admin Activity Audit Log (Append-only)
     match /admin_activity/{activityId} {
-      // Allow admins, mission admins, and district pastors to read recent activity
-      allow read: if isAdmin() || isMissionAdmin() || isDistrictPastor();
-
-      // Writes should be restricted; allow only admins to create/update/delete
-      // Optionally, you can further restrict to Cloud Functions by checking request.auth.token.firebase.sign_in_provider
-      allow create, update, delete: if isAdmin();
+      allow read: if isUnionReaderFor(resource.data.get('missionId', resource.data.get('mission', '')));
+      allow get: if !isUnionObserver() && isValidId(activityId) && isMissionAdminFor(existing().get('missionId', ''));
+      allow list: if !isUnionObserver() && isMissionAdminFor(existing().get('missionId', ''));
+      allow create: if isValidId(activityId) && isMissionAdminFor(incoming().get('missionId', '')) &&
+        isValidAdminActivity(incoming()) &&
+        incoming().actorId == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if false;
     }
-
-    // ===== Personal Data Collections (User-scoped) =====
-    
-    // Activities collection - pastor's daily activities
-    match /activities/{activityId} {
-      // Users can read their own activities (list queries and individual docs)
-      allow read: if isAuthenticated() && 
-                    (resource == null || resource.data.userId == request.auth.uid);
-      
-      // Users can only create their own activities
-      allow create: if isAuthenticated() && isApprovedUser() &&
-                      request.resource.data.userId == request.auth.uid;
-
-      // Users can only update their own activities
-      // Allow update if: existing userId matches AND (new userId matches OR userId not in update)
-      allow update: if isAuthenticated() && isApprovedUser() &&
-                      resource.data.userId == request.auth.uid &&
-                      (!request.resource.data.keys().hasAny(['userId']) ||
-                       request.resource.data.userId == request.auth.uid);
-
-      // Users can only delete their own activities
-      allow delete: if isAuthenticated() && 
-                      resource.data.userId == request.auth.uid;
+    // Spark ledger v2: all money/state transitions are validated together.
+    function slUser() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
+    function slEnabled(u) { return request.auth != null && request.auth.token.get('email_verified',false) && u.get('isActive',true) && u.get('isApproved',true) && u.get('approvalStatus','approved') == 'approved' && !u.get('deletionPending',false); }
+    function slActive() { return slEnabled(slUser()); }
+    function slRole(roles) { return slUser().get('userRole','user') in roles; }
+    function slGlobal() { return slActive() && slRole(['admin','superAdmin','super_admin']); }
+    function slMission() { return slUser().get('missionId',slUser().get('mission','')); }
+    function slDistrict() { return slUser().get('districtId',slUser().get('district','')); }
+    function slChurch(c) { return get(/databases/$(database)/documents/churches/$(c)).data; }
+    function slTreasurer(c) {
+      let u = slUser(); let ch = slChurch(c);
+      return slEnabled(u) && u.get('userRole','user') in ['churchTreasurer','church_treasurer'] && u.get('missionId',u.get('mission','')) == ch.missionId &&
+        (ch.get('treasurerId','') == request.auth.uid || ch.get('treasurerId','') == '' && u.get('churchId','') == c);
     }
-
-    // Todos collection - personal todo list
-    match /todos/{todoId} {
-      // Users can read their own todos (list queries and individual docs)
-      allow read: if isAuthenticated() &&
-                    (resource == null || resource.data.userId == request.auth.uid);
-
-      // Users can only create their own todos
-      allow create: if isAuthenticated() && isApprovedUser() &&
-                      request.resource.data.userId == request.auth.uid;
-
-      // Users can only update their own todos
-      // Allow update if: existing userId matches AND (new userId matches OR userId not in update)
-      allow update: if isAuthenticated() && isApprovedUser() &&
-                      resource.data.userId == request.auth.uid &&
-                      (!request.resource.data.keys().hasAny(['userId']) ||
-                       request.resource.data.userId == request.auth.uid);
-
-      // Users can only delete their own todos
-      allow delete: if isAuthenticated() &&
-                      resource.data.userId == request.auth.uid;
+    function slPastor(c) {
+      let u = slUser(); let ch = slChurch(c); let d = get(/databases/$(database)/documents/districts/$(ch.districtId)).data;
+      return slEnabled(u) && u.get('userRole','user') in ['districtPastor','district_pastor'] && u.get('missionId',u.get('mission','')) == ch.missionId &&
+        (d.get('pastorId','') == request.auth.uid || d.get('districtPastorId','') == request.auth.uid ||
+          d.get('pastorId','') == '' && d.get('districtPastorId','') == '' && u.get('districtId',u.get('district','')) == ch.districtId);
     }
-
-    // Appointments collection - personal appointments
-    match /appointments/{appointmentId} {
-      // Users can read their own appointments (list queries and individual docs)
-      allow read: if isAuthenticated() && 
-                    (resource == null || resource.data.userId == request.auth.uid);
-      
-      // Users can only create their own appointments
-      allow create: if isAuthenticated() && isApprovedUser() &&
-                      request.resource.data.userId == request.auth.uid;
-
-      // Users can only update their own appointments
-      // Allow update if: existing userId matches AND (new userId matches OR userId not in update)
-      allow update: if isAuthenticated() && isApprovedUser() &&
-                      resource.data.userId == request.auth.uid &&
-                      (!request.resource.data.keys().hasAny(['userId']) ||
-                       request.resource.data.userId == request.auth.uid);
-
-      // Users can only delete their own appointments
-      allow delete: if isAuthenticated() && 
-                      resource.data.userId == request.auth.uid;
+    function slLicenseAllows(m) { return !exists(/databases/$(database)/documents/mission_licenses/$(m)) || !(get(/databases/$(database)/documents/mission_licenses/$(m)).data.get('status','') in ['expired','cancelled']); }
+    function slRead(c) {
+      let role = slUser().get('userRole','user');
+      return role in ['churchTreasurer','church_treasurer'] ? slTreasurer(c) : role in ['districtPastor','district_pastor'] ? slPastor(c) : slGlobal();
     }
-
-    // Global Events collection - read-only for all authenticated users, write for admins
-    match /global_events/{eventId} {
-      // All authenticated users can read global events
-      allow read: if isAuthenticated();
-
-      // Admin/Super Admin manage every event (app-wide and mission-scoped).
-      // A Mission Admin may create a NEW event for their own mission only
-      // while that mission is on the Premium plan (mirrors the client-side
-      // requiresPremium() gate in lib/utils/license_gate.dart) — editing or
-      // deleting an event their mission already has is never gated, same
-      // "block new, not existing" rule as the rest of this license plan.
-      allow create: if isAdmin() || isSuperAdmin() ||
-        (isApprovedUser() && isMissionAdmin() &&
-          request.resource.data.missionId == userMissionId() &&
-          missionHasPremium(request.resource.data.missionId));
-      allow update, delete: if isAdmin() || isSuperAdmin() ||
-        (isApprovedUser() && isMissionAdmin() && resource.data.missionId == userMissionId());
+    function slZero() { return {'cash':0,'bank':0,'tithe':0,'offerings':0,'other':0}; }
+    function slControl(c) {
+      return exists(/databases/$(database)/documents/churches/$(c)/ledger_meta/control)
+        ? get(/databases/$(database)/documents/churches/$(c)/ledger_meta/control).data
+        : {'revision':0,'balances':slZero(),'closedBalances':slZero(),'startMonth':'','startDate':'','nextReviewMonth':'','maxReviewedMonth':'','openingClosed':false};
     }
-
-    // Personal Events collection - user-scoped personal events
-    match /events/{eventId} {
-      // Users can read their own events (list queries and individual docs)
-      allow read: if isAuthenticated() && 
-                    (resource == null || resource.data.userId == request.auth.uid);
-      
-      // Users can only create their own events
-      allow create: if isAuthenticated() && isApprovedUser() &&
-                      request.resource.data.userId == request.auth.uid;
-
-      // Users can only update their own events
-      // Allow update if: existing userId matches AND (new userId matches OR userId not in update)
-      allow update: if isAuthenticated() && isApprovedUser() &&
-                      resource.data.userId == request.auth.uid &&
-                      (!request.resource.data.keys().hasAny(['userId']) ||
-                       request.resource.data.userId == request.auth.uid);
-
-      // Users can only delete their own events
-      allow delete: if isAuthenticated() && 
-                      resource.data.userId == request.auth.uid;
+    function slAfter(c) { return getAfter(/databases/$(database)/documents/churches/$(c)/ledger_meta/control).data; }
+    function slPeriod(c,m) {
+      return exists(/databases/$(database)/documents/churches/$(c)/ledger_periods/$(m))
+        ? get(/databases/$(database)/documents/churches/$(c)/ledger_periods/$(m)).data
+        : {'revision':0,'status':'open','delta':slZero(),'openingBalances':slZero(),'closingBalances':slZero(),'prevReviewedMonth':'','submittedBy':'','reviewedBy':'','note':''};
     }
-    
-    // Resources collection - mission-specific resources
-    match /resources/{resourceId} {
-      // Allow mission members and admins to read resources from their mission.
-      allow read: if isAuthenticated() &&
-                    (isAdmin() ||
-                     resource.data.missionId == userMissionId());
-      
-      // Allow mission members and scoped admins to create resources only for
-      // their own mission, attributed to themselves.
-      allow create: if isAuthenticated() &&
-                      (isAdmin() ||
-                       request.resource.data.missionId == userMissionId()) &&
-                       request.resource.data.userId == request.auth.uid;
-      
-      // Allow resource creators and scoped admins to update resources without
-      // moving them between missions or reassigning ownership.
-      allow update: if isAuthenticated() &&
-                      (isAdmin() ||
-                       (resource.data.missionId == userMissionId() &&
-                        resource.data.userId == request.auth.uid) ||
-                       isMissionScopedAdmin(resource.data.missionId)) &&
-                      request.resource.data.missionId == resource.data.missionId &&
-                      request.resource.data.userId == resource.data.userId;
-      
-      // Allow resource creators and scoped admins to delete resources.
-      allow delete: if isAuthenticated() &&
-                      (isAdmin() ||
-                       (resource.data.missionId == userMissionId() &&
-                        resource.data.userId == request.auth.uid) ||
-                       isMissionScopedAdmin(resource.data.missionId));
+    function slMap(v) { return v is map && v.size() == 5 && v.cash is int && v.bank is int && v.tithe is int && v.offerings is int && v.other is int; }
+    // Map shape/integer values follow from exact slPlus or equality to trusted prior state.
+    function slPositive(v) { return v.cash >= 0 && v.bank >= 0 && v.tithe >= 0 && v.offerings >= 0 && v.other >= 0 && v.cash <= 1000000000000 && v.bank <= 1000000000000 && v.tithe <= 1000000000000 && v.offerings <= 1000000000000 && v.other <= 1000000000000 && v.cash+v.bank == v.tithe+v.offerings+v.other; }
+    function slPlus(a,b,v) { return v == {'cash':a.cash+b.cash,'bank':a.bank+b.bank,'tithe':a.tithe+b.tithe,'offerings':a.offerings+b.offerings,'other':a.other+b.other}; }
+    function slNeg(a,b) { return a == {'cash':-b.cash,'bank':-b.bank,'tithe':-b.tithe,'offerings':-b.offerings,'other':-b.other}; }
+    function slMonth(m) { return m is string && m.matches('20[0-9]{2}-(0[1-9]|1[0-2])'); }
+    function slDate(s) { return s is string && s.matches('20[0-9]{2}-(0[1-9]|1[0-2])-[0-9]{2}') && timestamp.date(int(s.split('-')[0]),int(s.split('-')[1]),int(s.split('-')[2])) <= request.time+duration.value(8,'h'); }
+    function slMonthOf(s) { return s.split('-')[0]+'-'+s.split('-')[1]; }
+    function slNext(a,b) {
+      return slMonth(a) && slMonth(b) && (int(a.split('-')[1]) < 12
+        ? b.split('-')[0] == a.split('-')[0] && int(b.split('-')[1]) == int(a.split('-')[1])+1
+        : int(b.split('-')[0]) == int(a.split('-')[0])+1 && b.split('-')[1] == '01');
     }
-
-    // FAM data — Financial Activity Management form attached to a financial
-    // report. Local-church-level record-keeping only: a church's own
-    // treasurer (scoped to their own church via churchId), not district
-    // pastors or mission admins — this never feeds into district/mission
-    // reporting. Admin/Super Admin keep oversight access like every other
-    // collection.
-    match /fam_data/{famId} {
-      allow read: if isAuthenticated() && (
-        isAdmin() ||
-        (isChurchTreasurer() && isUserChurch(resource.data.churchId))
+    function slReceipt(v) { return v is map && v.size() == 3 && v.tithe is int && v.offerings is int && v.other is int && v.tithe>=0 && v.offerings>=0 && v.other>=0; }
+    // Exact sizes plus mandatory reads of every field below reject extra/missing keys.
+    function slEntryBase(c,k,e) {
+      let ch = slChurch(c);
+      return e.size() == 24 &&
+        e.signature is string && e.signature.size()<=10000 && e.schemaVersion == 2 && e.id == k && e.churchId == c && e.missionId == ch.missionId && e.districtId == ch.districtId && e.currency == 'MYR' &&
+        slDate(e.date) && e.month == slMonthOf(e.date) && e.createdAt == request.time && e.createdBy == request.auth.uid && e.sequence == slAfter(c).revision &&
+        (e.kind == 'reversal' || e.amount is int && e.amount > 0 && e.amount <= 100000000000 && e.asset in ['cash','bank'] && e.fund in ['tithe','offerings','other']) &&
+        e.description is string && e.description.size()<=1000 && e.reference is string && e.reference.size()<=120 && e.category is string && e.category.size()<=80 && e.receiptUrl is string && e.receiptUrl.size()<=2048 && (e.receiptUrl == '' || e.receiptUrl.matches('https?://[^\\s]+')) &&
+        // Reversals must exactly negate an immutable validated original in slPosting.
+        (e.kind == 'reversal' || slMap(e.delta) && e.delta.cash+e.delta.bank == e.delta.tithe+e.delta.offerings+e.delta.other && slReceipt(e.receipt));
+    }
+    function slCash(e,amount) { return e.delta.cash == (e.asset == 'cash' ? amount : 0) && e.delta.bank == (e.asset == 'bank' ? amount : 0); }
+    function slFund(e,amount) { return e.delta.tithe == (e.fund == 'tithe' ? amount : 0) && e.delta.offerings == (e.fund == 'offerings' ? amount : 0) && e.delta.other == (e.fund == 'other' ? amount : 0); }
+    function slPosting(c,k,e) {
+      let original = e.reverses != '' ? get(/databases/$(database)/documents/churches/$(c)/ledger_entries/$(e.reverses)).data : {};
+      return e.kind == 'reversal'
+        ? e.description.size()>0 && e.reverses != k && original.kind != 'reversal' && e.amount == original.amount && e.asset == original.asset && e.fund == original.fund && e.receipt == original.receipt && e.reversesKind == original.kind && slNeg(e.delta,original.delta) &&
+          !original.keys().hasAny(['reversedBy']) && getAfter(/databases/$(database)/documents/churches/$(c)/ledger_entries/$(e.reverses)).data.reversedBy == k
+        : e.reverses == '' && e.reversesKind == '' && (
+          (e.kind == 'receipt' && e.amount == e.receipt.tithe+e.receipt.offerings+e.receipt.other && slCash(e,e.amount) && e.delta.tithe == e.receipt.tithe && e.delta.offerings == e.receipt.offerings && e.delta.other == e.receipt.other) ||
+          (e.receipt == {'tithe':0,'offerings':0,'other':0} && (
+            (e.kind in ['expense','remittance'] && (e.kind != 'expense' || e.fund != 'tithe') && slCash(e,-e.amount) && slFund(e,-e.amount)) ||
+            (e.kind == 'transfer' && e.delta.cash == (e.asset == 'cash' ? -e.amount : e.amount) && e.delta.bank == -e.delta.cash && e.delta.tithe == 0 && e.delta.offerings == 0 && e.delta.other == 0) ||
+            (e.kind == 'opening' && slCash(e,e.amount) && slFund(e,e.amount))
+          )));
+    }
+    function slEntryLinked(c,k,e) {
+      let a = slAfter(c);
+      let p = getAfter(/databases/$(database)/documents/churches/$(c)/ledger_periods/$(e.month)).data;
+      return a.lastOperation == k && a.lastAction in ['post','reverse'] && a.revision == slControl(c).revision+1 && a.month == e.month && p.lastOperation == k && p.status in ['open','returned'] && e.month > a.maxReviewedMonth && e.date >= a.startDate;
+    }
+    function slControlBase(a,b) {
+      return a.size() == 14 &&
+        a.schemaVersion == 2 && a.revision == b.revision+1 && slPositive(a.balances) && slMonth(a.month) && (a.lastAction in ['post','reverse'] || slDate(a.month+'-01')) &&
+        a.actorId == request.auth.uid && a.updatedAt == request.time && a.lastOperation is string && a.lastOperation.matches('[A-Za-z0-9_-]{1,128}') &&
+        (b.revision == 0 ? a.startMonth == a.month && a.startDate is string : a.startMonth == b.startMonth && a.startDate == b.startDate);
+    }
+    function slControlWrite(c,a) {
+      let b = slControl(c);
+      let e = a.lastAction in ['post','reverse'] ? getAfter(/databases/$(database)/documents/churches/$(c)/ledger_entries/$(a.lastOperation)).data : {};
+      let p = getAfter(/databases/$(database)/documents/churches/$(c)/ledger_periods/$(a.month)).data;
+      let oldP = a.lastAction == 'return' || a.lastAction == 'post' && e.kind == 'opening' ? slPeriod(c,a.month) : {};
+      let posting = a.lastAction in ['post','reverse'];
+      let event = posting ? {} : getAfter(/databases/$(database)/documents/churches/$(c)/ledger_events/$(a.lastOperation)).data;
+      return slControlBase(a,b) && p.lastOperation == a.lastOperation && (posting ? e.createdBy == request.auth.uid && !exists(/databases/$(database)/documents/churches/$(c)/ledger_entries/$(a.lastOperation)) : event.action == a.lastAction && event.actorId == request.auth.uid && event.at == request.time && !exists(/databases/$(database)/documents/churches/$(c)/ledger_events/$(a.lastOperation))) && (
+        (a.lastAction in ['post','reverse'] && slTreasurer(c) && e.id == a.lastOperation && e.month == a.month && e.createdAt == request.time && e.sequence == b.revision+1 && (a.lastAction == 'reverse' ? e.kind == 'reversal' : e.kind != 'reversal') && (b.revision != 0 || a.startDate == e.date) && slPlus(b.balances,e.delta,a.balances) &&
+          a.closedBalances == b.closedBalances && a.maxReviewedMonth == b.maxReviewedMonth && a.nextReviewMonth == (b.revision == 0 ? a.month : b.nextReviewMonth) &&
+          a.openingClosed == (b.openingClosed || (e.kind != 'opening' && e.reversesKind != 'opening')) &&
+          (e.kind != 'opening' || e.month == a.startMonth && (!b.openingClosed || oldP.status == 'returned' && e.description.size()>0))) ||
+        (a.lastAction == 'submit' && slTreasurer(c) && (b.revision != 0 || a.startDate == a.month+'-01') && a.balances == b.balances && a.closedBalances == b.closedBalances && a.maxReviewedMonth == b.maxReviewedMonth && a.nextReviewMonth == (b.revision == 0 ? a.month : b.nextReviewMonth) && a.openingClosed == b.openingClosed) ||
+        (a.lastAction == 'review' && slPastor(c) && a.month == b.nextReviewMonth && a.balances == b.balances && a.maxReviewedMonth == a.month && slNext(a.month,a.nextReviewMonth) && a.closedBalances == p.closingBalances && a.openingClosed == b.openingClosed) ||
+        (a.lastAction == 'return' && slPastor(c) && a.balances == b.balances && a.openingClosed == b.openingClosed &&
+          (oldP.status == 'reviewed' ? a.month == b.maxReviewedMonth && a.maxReviewedMonth == oldP.prevReviewedMonth && a.nextReviewMonth == a.month && a.closedBalances == oldP.openingBalances : a.maxReviewedMonth == b.maxReviewedMonth && a.nextReviewMonth == b.nextReviewMonth && a.closedBalances == b.closedBalances))
       );
-      // A new FAM record is additionally blocked if the mission the church
-      // belongs to has a lapsed license — editing an existing one (the
-      // update rule below) is never gated this way. FAM data only has
-      // churchId, so the mission is resolved via the church document.
-      allow create: if isAuthenticated() && isApprovedUser() && (
-        isAdmin() ||
-        (isChurchTreasurer() && isUserChurch(request.resource.data.churchId) &&
-          !missionLicenseBlocksCreate(
-            churchExists(request.resource.data.churchId)
-              ? churchData(request.resource.data.churchId).missionId
-              : null))
-      );
-      allow update: if isAuthenticated() && isApprovedUser() && (
-        isAdmin() ||
-        (isChurchTreasurer() &&
-          isUserChurch(resource.data.churchId) &&
-          request.resource.data.churchId == resource.data.churchId)
-      );
-      allow delete: if isAdmin();
     }
-
-    // Location requests — users request regions/districts during onboarding
-    match /locationRequests/{requestId} {
-      // Any authenticated user can create a request for their own mission
-      allow create: if isAuthenticated() &&
-                       request.resource.data.requestedBy == request.auth.uid;
-      // Any authenticated user can read requests (for the admin panel stream)
-      allow read: if isAuthenticated();
-      // Only admins can approve or reject (update status)
-      allow update, delete: if isAdmin() || isMissionAdmin();
+    function slPeriodWrite(c,m,p) {
+      let b = slPeriod(c,m);
+      let a = slAfter(c);
+      let e = a.lastAction in ['post','reverse'] ? getAfter(/databases/$(database)/documents/churches/$(c)/ledger_entries/$(a.lastOperation)).data : {};
+      return p.size() == 13 &&
+        p.schemaVersion == 2 && p.month == m && slMonth(m) && m >= a.startMonth && p.revision == b.revision+1 && p.updatedAt == request.time && p.lastOperation == a.lastOperation && a.month == m && a.revision == slControl(c).revision+1 && p.note is string && p.note.size()<=1000 && (
+          (a.lastAction in ['post','reverse'] && slTreasurer(c) && e.month == m && b.status in ['open','returned'] && m > a.maxReviewedMonth && p.status == b.status &&
+            slPlus(b.delta,e.delta,p.delta) &&
+            p.diff(b).affectedKeys().hasOnly(['schemaVersion','month','revision','delta','lastOperation','updatedAt'])) ||
+          (a.lastAction in ['submit','review','return'] && p.delta == b.delta && (
+            (a.lastAction == 'submit' && slTreasurer(c) && b.status in ['open','returned'] && m > a.maxReviewedMonth && p.status == 'submitted' && p.submittedBy == request.auth.uid && p.reviewedBy == b.reviewedBy && p.openingBalances == b.openingBalances && p.closingBalances == b.closingBalances && p.prevReviewedMonth == b.prevReviewedMonth) ||
+            (a.lastAction == 'review' && slPastor(c) && b.status == 'submitted' && p.status == 'reviewed' && p.submittedBy == b.submittedBy && p.reviewedBy == request.auth.uid && p.openingBalances == slControl(c).closedBalances && slPlus(p.openingBalances,p.delta,p.closingBalances) && slPositive(p.closingBalances) && p.prevReviewedMonth == slControl(c).maxReviewedMonth) ||
+            (a.lastAction == 'return' && slPastor(c) && b.status in ['submitted','reviewed'] && p.status == 'returned' && p.note.size()>0 && p.submittedBy == b.submittedBy && p.reviewedBy == request.auth.uid && p.openingBalances == b.openingBalances && p.closingBalances == b.closingBalances && p.prevReviewedMonth == b.prevReviewedMonth)
+          ))
+        );
+    }
+    match /churches/{churchId}/ledger_entries/{entryId} {
+      allow read: if slRead(churchId);
+      allow create: if slTreasurer(churchId) && (request.resource.data.kind == 'reversal' || slLicenseAllows(slChurch(churchId).missionId)) && slEntryBase(churchId,entryId,request.resource.data) && slPosting(churchId,entryId,request.resource.data) && slEntryLinked(churchId,entryId,request.resource.data);
+      // Only correction-link metadata may be added, bound to a NEW reversal validated by allow create.
+      // New-entry validation requires the atomic control/period transition; all financial fields stay immutable.
+      allow update: if slTreasurer(churchId) && !resource.data.keys().hasAny(['reversedBy']) && resource.data.kind != 'reversal' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reversedBy','reversedAt']) && request.resource.data.reversedAt == request.time && !exists(/databases/$(database)/documents/churches/$(churchId)/ledger_entries/$(request.resource.data.reversedBy)) && getAfter(/databases/$(database)/documents/churches/$(churchId)/ledger_entries/$(request.resource.data.reversedBy)).data.reverses == entryId;
+    }
+    match /churches/{churchId}/ledger_meta/{metaId} {
+      allow read: if slRead(churchId);
+      allow create,update: if metaId == 'control' && slControlWrite(churchId,request.resource.data);
+    }
+    match /churches/{churchId}/ledger_periods/{month} {
+      allow read: if slRead(churchId);
+      allow create,update: if slPeriodWrite(churchId,month,request.resource.data);
+    }
+    match /churches/{churchId}/ledger_events/{eventId} {
+      allow read: if slRead(churchId);
+      allow create: if slRead(churchId) && request.resource.data.size() == 6 && request.resource.data.action in ['submit','review','return'] && request.resource.data.schemaVersion == 2 && request.resource.data.actorId == request.auth.uid && request.resource.data.at == request.time && request.resource.data.signature is string && request.resource.data.signature.size()<=10000 && request.resource.data.note is string && request.resource.data.note.size()<=1000 && slAfter(churchId).lastOperation == eventId && slAfter(churchId).lastAction == request.resource.data.action && slAfter(churchId).revision == slControl(churchId).revision+1;
+    }
+    match /churches/{churchId}/ledger_drafts/{draftId} {
+      allow read,delete: if slTreasurer(churchId);
+      allow create,update: if slTreasurer(churchId) && request.resource.data.keys().hasOnly(['schemaVersion','payload','revision','updatedBy','updatedAt']) && request.resource.data.schemaVersion == 2 && request.resource.data.updatedBy == request.auth.uid && request.resource.data.updatedAt == request.time && request.resource.data.revision == (resource == null ? 1 : resource.data.revision+1) && request.resource.data.payload is map && request.resource.data.payload.keys().hasOnly(['kind','date','asset','fund','tithe','offerings','other','amount','description','reference','receiptUrl','category']) && request.resource.data.payload.size()<=12 && request.resource.data.payload.description is string && request.resource.data.payload.description.size()<=1000 && request.resource.data.payload.receiptUrl is string && request.resource.data.payload.receiptUrl.size()<=2048;
+    }
+    function slContributionRead(m,d) {
+      return slActive() && (slGlobal() ||
+        (slRole(['union_maum','unionMAUM','unionmaum']) && get(/databases/$(database)/documents/missions/$(m)).data.get('unionId','') == slUser().get('unionId','') && slUser().get('unionId','') != '') ||
+        (slMission() == m && (slRole(['missionAdmin','mission_admin','missionPresident','ministerialSecretary','ministerial_secretary','officer','director']) || slRole(['districtPastor','district_pastor']) && slDistrict() == d)));
+    }
+    function slContributionWrite(k,v) {
+      let r = get(/databases/$(database)/documents/borang_b_reports/$(k)).data;
+      let u = get(/databases/$(database)/documents/users/$(r.userId)).data;
+      let d = get(/databases/$(database)/documents/districts/$(r.districtId)).data;
+      return v.keys().hasOnly(['schemaVersion','source','missionId','districtId','verifiedRole','verifiedAt','verifiedBy']) && v.schemaVersion == 2 && v.missionId == r.missionId && v.districtId == r.districtId && v.verifiedRole == 'districtPastor' && v.verifiedAt == request.time && v.verifiedBy == request.auth.uid && slContributionRead(v.missionId,v.districtId) &&
+        r.status == 'submitted' && u.get('userRole','user') in ['districtPastor','district_pastor'] && u.get('isApproved',true) && u.get('isActive',true) && !u.get('deletionPending',false) && u.get('approvalStatus','approved') == 'approved' && u.get('missionId',u.get('mission','')) == r.missionId && u.get('districtId',u.get('district','')) == r.districtId && d.missionId == r.missionId &&
+        (d.get('pastorId','') == r.userId || d.get('districtPastorId','') == r.userId || d.get('pastorId','') == '' && d.get('districtPastorId','') == '') &&
+        v.source == {'userId':r.userId,'missionId':r.missionId,'districtId':r.districtId,'month':r.month,'year':r.get('year',null),'tithe':r.get('tithe',0),'offerings':r.get('offerings',0),'status':r.status} &&
+        v.source.tithe is number && v.source.tithe >= 0 && v.source.tithe <= 1000000000 && v.source.offerings is number && v.source.offerings >= 0 && v.source.offerings <= 1000000000;
+    }
+    match /borang_contribution_verifications/{reportId} {
+      allow read: if slContributionRead(resource.data.missionId,resource.data.districtId);
+      allow create,update: if slContributionWrite(reportId,request.resource.data);
     }
   }
 }

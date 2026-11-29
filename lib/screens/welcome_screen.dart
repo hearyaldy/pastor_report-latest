@@ -442,32 +442,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                     ),
                     const SizedBox(height: 16),
                   ],
-
-                  // Create Account Button
-                  SizedBox(
-                    height: 56,
-                    child: OutlinedButton.icon(
-                      onPressed: () async {
-                        final result = await Navigator.pushNamed(
-                          context,
-                          AppConstants.routeRegister,
-                        );
-                        if (result == true && mounted && context.mounted) {
-                          Navigator.pushReplacementNamed(
-                            context,
-                            AppConstants.routeHome,
-                          );
-                        }
-                      },
-                      icon: const Icon(Icons.person_add),
-                      label: const Text('Create New Account'),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: colorScheme.primary,
-                        side: BorderSide(color: colorScheme.primary),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 40),
+                  const SizedBox(height: 24),
 
                   // Footer
                   Text(

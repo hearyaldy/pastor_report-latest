@@ -2167,7 +2167,7 @@ class _EmailDomainDialogState extends State<EmailDomainDialog> {
                   shrinkWrap: true,
                   physics: const NeverScrollableScrollPhysics(),
                   itemCount: domains.length,
-                  separatorBuilder: (_, __) => const Divider(height: 1),
+                  separatorBuilder: (_, _) => const Divider(height: 1),
                   itemBuilder: (context, i) {
                     final domain = domains[i];
                     return ListTile(
@@ -2279,7 +2279,7 @@ class LocationRequestsDialog extends StatelessWidget {
             return ListView.separated(
               shrinkWrap: true,
               itemCount: requests.length,
-              separatorBuilder: (_, __) => const Divider(height: 1),
+              separatorBuilder: (_, _) => const Divider(height: 1),
               itemBuilder: (context, index) {
                 final req = requests[index];
                 final isDistrict =
@@ -2461,7 +2461,7 @@ class PendingAccountApprovalsDialog extends StatelessWidget {
             return ListView.separated(
               shrinkWrap: true,
               itemCount: pending.length,
-              separatorBuilder: (_, __) => const Divider(height: 1),
+              separatorBuilder: (_, _) => const Divider(height: 1),
               itemBuilder: (context, index) {
                 final user = pending[index];
                 return ListTile(

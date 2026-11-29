@@ -38,6 +38,23 @@ class _BorangBScreenState extends State<BorangBScreen> {
     super.initState();
     _initializeControllers();
     _loadData();
+
+    // Defense-in-depth: the /borang-b named route is reachable by
+    // Navigator.pushNamed from anywhere, independent of nav-menu
+    // visibility. Church treasurers record tithe/offering via the ledger
+    // instead (see lib/screens/treasurer/), not Borang B.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final user = context.read<AuthProvider>().user;
+      if (user?.userRole == UserRole.churchTreasurer) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Borang B is not available for the Church Treasurer role.'),
+          ),
+        );
+        Navigator.of(context).pop();
+      }
+    });
   }
 
   void _initializeControllers() {

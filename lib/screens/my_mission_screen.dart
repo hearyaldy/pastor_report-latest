@@ -16,6 +16,7 @@ import 'package:pastor_report/services/staff_service.dart';
 import 'package:pastor_report/services/mission_service.dart';
 import 'package:pastor_report/services/optimized_data_service.dart';
 import 'package:pastor_report/services/borang_b_firestore_service.dart';
+import 'package:pastor_report/services/church_ledger_service.dart';
 import 'package:pastor_report/models/user_model.dart';
 import 'package:pastor_report/models/district_model.dart';
 import 'package:pastor_report/models/church_model.dart';
@@ -1450,6 +1451,9 @@ class _MyMissionScreenState extends State<MyMissionScreen> {
                   if (user.userRole == UserRole.districtPastor &&
                       _viewLevel == ViewLevel.district)
                     _buildBorangBStatusCard(),
+                  if (user.userRole == UserRole.districtPastor &&
+                      _viewLevel == ViewLevel.district)
+                    _buildChurchLedgerDistrictSummaryCard(),
                   if (_collectionReviewCount > 0 || _financeUnavailable)
                     Padding(padding: const EdgeInsets.all(16), child: Text(_financeUnavailable ? 'Finance data unavailable or incomplete. Refresh before relying on totals.' : 'Assignment review required: $_collectionReviewCount collection report(s) excluded.')),
                   const Padding(padding: EdgeInsets.symmetric(horizontal: 16), child: Text('One report per church/month: approved, submitted, then draft. Draft-only amounts are provisional.')),
@@ -2917,6 +2921,93 @@ class _MyMissionScreenState extends State<MyMissionScreen> {
           ],
         ],
       ),
+    );
+  }
+
+  /// District-level church ledger summary — the only place in this screen
+  /// that reads ChurchLedgerService. Deliberately NOT routed through
+  /// _cachedFinancialReports/_aggregateFromCache/_prepareCollections (the
+  /// shared pipeline every role, including mission staff drilling into
+  /// ViewLevel.district, reads from): this card has its own independent
+  /// fetch so mission-level visibility is structurally impossible here,
+  /// not merely filtered out downstream. ChurchLedgerService itself also
+  /// has no mission-level aggregate method to call even by mistake.
+  Widget _buildChurchLedgerDistrictSummaryCard() {
+    final districtId = _selectedDistrictId;
+    if (districtId == null || districtId.isEmpty) return const SizedBox.shrink();
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+      child: FutureBuilder<Map<String, double>>(
+        future: ChurchLedgerService.instance
+            .getLedgerAggregateByDistrict(districtId, _selectedMonth),
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const SizedBox.shrink();
+          }
+          final data = snapshot.data;
+          if (snapshot.hasError || data == null) {
+            return const SizedBox.shrink();
+          }
+          final income = data['totalIncome'] ?? 0;
+          final expense = data['totalExpense'] ?? 0;
+          final net = data['net'] ?? 0;
+          final monthLabel = DateFormat('MMMM yyyy').format(_selectedMonth);
+
+          return Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: AppColorUtils.AppColors.primaryLight.withValues(alpha: 0.06),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                  color: AppColorUtils.AppColors.primaryLight.withValues(alpha: 0.3)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(Icons.menu_book,
+                        color: AppColorUtils.AppColors.primaryLight, size: 22),
+                    const SizedBox(width: 10),
+                    Text(
+                      'Church Ledgers — $monthLabel',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 14,
+                        color: AppColorUtils.AppColors.primaryLight,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(child: _ledgerMiniStat('Income', income, Colors.green)),
+                    Expanded(child: _ledgerMiniStat('Expense', expense, Colors.red)),
+                    Expanded(
+                        child: _ledgerMiniStat(
+                            'Net', net, AppColorUtils.AppColors.primaryLight)),
+                  ],
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _ledgerMiniStat(String label, double value, Color color) {
+    return Column(
+      children: [
+        Text(label, style: const TextStyle(fontSize: 11, color: Colors.grey)),
+        const SizedBox(height: 2),
+        Text(
+          'RM ${value.toStringAsFixed(2)}',
+          style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: color),
+        ),
+      ],
     );
   }
 
