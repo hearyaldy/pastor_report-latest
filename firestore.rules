@@ -101,10 +101,6 @@ service cloud.firestore {
          get(/databases/$(database)/documents/churches/$(churchId)).data.get('treasurerId', '') == request.auth.uid);
     }
 
-    function isMissionAdmin() {
-      return hasRole(callerDoc(), ['super_admin', 'superAdmin', 'superadmin', 'admin', 'mission_admin', 'missionAdmin', 'missionPresident']) && isActiveUser();
-    }
-
     function callerMissionId() {
       return callerDoc().get('missionId', callerDoc().get('mission', ''));
     }
@@ -155,7 +151,15 @@ service cloud.firestore {
     }
 
     function canManageUser(data) {
-      return isAdmin() || isMissionAdminFor(userMission(data));
+      return isAdmin() || isMissionAdminFor(userMission(data)) || (
+        // A mission admin may also see unclaimed (mission-less) sign-ins
+        // still awaiting a decision, from any mission, in order to approve
+        // (claiming into their own mission) or reject one. Once rejected
+        // or approved it drops out of this (approvalStatus == 'pending').
+        hasRole(callerDoc(), ['mission_admin', 'missionAdmin', 'missionPresident']) &&
+        isActiveUser() && userMission(data) == '' &&
+        data.get('approvalStatus', 'pending') == 'pending'
+      );
     }
 
     function canUpdateUser(userId, oldData, newData) {
@@ -168,7 +172,10 @@ service cloud.firestore {
       return (
         request.auth.uid == userId && (
           changed.hasOnly(['displayName', 'photoURL', 'phone', 'onboardingCompleted', 'updatedAt']) || (
-            isActiveUser() && oldRole == 'user' && oldData.get('onboardingCompleted', false) == false &&
+            // A pending (not-yet-approved) first-time account must still be able to
+            // pick its mission and complete onboarding before an admin ever reviews
+            // it, so this initial self-setup step is not gated on isActiveUser().
+            oldRole == 'user' && oldData.get('onboardingCompleted', false) == false &&
             changed.hasOnly([
               'displayName', 'photoURL', 'phone', 'unionId', 'unionName',
               'missionId', 'mission', 'missionName', 'regionId', 'region', 'regionName',
@@ -184,8 +191,14 @@ service cloud.firestore {
           (actorRole in missionRoles &&
            !(oldRole in globalRoles) && !(newRole in globalRoles) &&
            !(oldRole in missionRoles) && !(newRole in missionRoles) &&
-           callerMissionId() != '' &&
-           userMission(oldData) == callerMissionId() && userMission(newData) == callerMissionId())
+           callerMissionId() != '' && (
+             // Managing a user already in their mission — can't move them out.
+             (userMission(oldData) == callerMissionId() && userMission(newData) == callerMissionId()) ||
+             // Deciding on an unclaimed (mission-less) sign-in: claim it into
+             // their mission (approve) or leave it unclaimed (reject).
+             (userMission(oldData) == '' &&
+              (userMission(newData) == '' || userMission(newData) == callerMissionId()))
+           ))
         )
       );
     }
@@ -215,7 +228,8 @@ service cloud.firestore {
           'uid', 'email', 'displayName', 'photoURL', 'phone', 'userRole', 'role', 'roleTitle',
           'isAdmin', 'isEditor', 'isMissionAdmin', 'isChurchTreasurer', 'level', 'unionId', 'unionName', 'missionId', 'mission', 'missionName',
           'regionId', 'region', 'regionName', 'districtId', 'district', 'districtName', 'churchId', 'churchName',
-          'isPremium', 'isActive', 'isApproved', 'approvalStatus', 'approvedBy', 'approvalNote',
+          'isPremium', 'isActive', 'isApproved', 'approvalStatus', 'approvedBy', 'approvedAt',
+          'rejectedBy', 'rejectedAt', 'approvalNote',
           'onboardingCompleted', 'createdAt', 'updatedAt'
         ]) &&
         (!('uid' in data) || isValidId(data.uid)) &&
@@ -246,10 +260,45 @@ service cloud.firestore {
         validOptBool(data, 'isApproved') &&
         (!('approvalStatus' in data) || data.approvalStatus in ['pending', 'approved', 'rejected']) &&
         validOptStr(data, 'approvedBy', 128) &&
+        (!('approvedAt' in data) || data.approvedAt is timestamp) &&
+        validOptStr(data, 'rejectedBy', 128) &&
+        (!('rejectedAt' in data) || data.rejectedAt is timestamp) &&
         validOptStr(data, 'approvalNote', 300) &&
         data.onboardingCompleted is bool &&
         (!('createdAt' in data) || data.createdAt is timestamp) &&
         (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidUserInvite(data) {
+      return data.keys().hasAll(['email', 'userRole', 'missionId', 'invitedBy', 'invitedAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'email', 'userRole', 'unionId', 'unionName', 'missionId', 'missionName',
+          'districtId', 'districtName', 'regionId', 'regionName',
+          'invitedBy', 'invitedByName', 'invitedAt', 'updatedAt'
+        ]) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+        data.userRole in ['super_admin', 'superAdmin', 'admin', 'union_maum', 'unionMAUM', 'unionmaum', 'mission_admin', 'missionAdmin', 'missionPresident', 'ministerial_secretary', 'ministerialSecretary', 'director', 'officer', 'editor', 'district_pastor', 'districtPastor', 'church_treasurer', 'churchTreasurer', 'user'] &&
+        isValidId(data.missionId) &&
+        validOptStr(data, 'unionId', 128) &&
+        validOptStr(data, 'unionName', 120) &&
+        validOptStr(data, 'missionName', 120) &&
+        validOptStr(data, 'districtId', 128) &&
+        validOptStr(data, 'districtName', 120) &&
+        validOptStr(data, 'regionId', 128) &&
+        validOptStr(data, 'regionName', 120) &&
+        isValidId(data.invitedBy) &&
+        validOptStr(data, 'invitedByName', 120) &&
+        data.invitedAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Same admin/mission-admin boundary and role-escalation limits as
+    // approving a pending account, applied to creating/editing an invite.
+    function canManageInvite(missionId, role) {
+      let restrictedRoles = ['super_admin', 'superAdmin', 'admin', 'mission_admin', 'missionAdmin', 'missionPresident', 'union_maum', 'unionMAUM', 'unionmaum'];
+      return isActiveUser() && hasRole(callerDoc(), ['super_admin', 'superAdmin', 'admin', 'mission_admin', 'missionAdmin', 'missionPresident']) &&
+        (isAdmin() || (callerMissionId() == missionId && !(role in restrictedRoles))) &&
+        (!(role in ['admin', 'super_admin', 'superAdmin']) || hasRole(callerDoc(), ['super_admin', 'superAdmin']));
     }
 
     function isValidUnion(data) {
@@ -695,9 +744,9 @@ service cloud.firestore {
     // -------------------------------------------------------------------------
     // Flutter compatibility helpers (self-contained dependency closure for
     // church_ledger_entries / mission_licenses billing subcollection / the
-    // emailDomains pre-auth override below). isAdmin()/isMissionAdmin()/
-    // isSuperAdmin() are NOT redefined here -- this file's own versions above
-    // are reused as-is. Everything else is kept verbatim from the Flutter
+    // emailDomains pre-auth override below). isAdmin()/isSuperAdmin() are
+    // NOT redefined here -- this file's own versions above are reused
+    // as-is. Everything else is kept verbatim from the Flutter
     // app's firestore.rules so behavior already verified there is unchanged.
     // -------------------------------------------------------------------------
     // Helper function to check if user is authenticated
@@ -714,46 +763,6 @@ service cloud.firestore {
     // Defaults to true so legacy docs without the field are unaffected.
     function isApprovedUser() {
       return isAuthenticated() && currentUserData().get('isApproved', true) == true;
-    }
-
-    // Helper function to check if user is a Mission President
-    function isMissionPresident() {
-      return isAuthenticated() &&
-             (currentUserData().role == 'Mission President' ||
-              currentUserData().roleTitle == 'Mission President' ||
-              currentUserData().userRole == 'missionPresident');
-    }
-
-    // Helper function to check if user is accessing their own document
-    function isOwner(userId) {
-      return isAuthenticated() && request.auth.uid == userId;
-    }
-
-    // Helper function to check if user belongs to a specific mission
-    function isMissionMember(missionName) {
-      return isAuthenticated() &&
-             currentUserData().mission == missionName;
-    }
-
-    // Helper function to check if user is a Ministerial Secretary
-    function isMinisterialSecretary() {
-      return isAuthenticated() &&
-             (currentUserData().userRole == 'ministerialSecretary' ||
-              currentUserData().role in ['ministerialSecretary', 'Ministerial Secretary']);
-    }
-
-    // Helper function to check if user is an Officer
-    function isOfficer() {
-      return isAuthenticated() &&
-             (currentUserData().userRole == 'officer' ||
-              currentUserData().role in ['officer', 'Officer']);
-    }
-
-    // Helper function to check if user is a Director
-    function isDirector() {
-      return isAuthenticated() &&
-             (currentUserData().userRole == 'director' ||
-              currentUserData().role in ['director', 'Director']);
     }
 
     // Helper function to check if user is a District Pastor
@@ -786,12 +795,6 @@ service cloud.firestore {
         : null;
     }
 
-    function userMissionId() {
-      return isAuthenticated()
-        ? currentUserData().get('mission', null)
-        : null;
-    }
-
     function userChurchId() {
       return isAuthenticated()
         ? currentUserData().get('churchId', null)
@@ -818,61 +821,9 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/churches/$(churchId)).data;
     }
 
-    function reportMatchesChurch(report) {
-      return churchExists(report.churchId) &&
-        churchData(report.churchId).districtId == report.districtId &&
-        churchData(report.churchId).missionId == report.missionId;
-    }
-
     function isTreasurerForChurch(churchId) {
       return churchExists(churchId) &&
         churchData(churchId).treasurerId == request.auth.uid;
-    }
-
-    function canWriteFinancialReport(report) {
-      return isApprovedUser() && (isAdmin() ||
-        (isMissionAdmin() && report.missionId == userMissionId()) ||
-        (isDistrictPastor() && reportMatchesChurch(report) &&
-          (report.districtId == userDistrictId() ||
-           isUserMissionValue(report.missionId))) ||
-        (isChurchTreasurer() &&
-          (isUserChurch(report.churchId) || isTreasurerForChurch(report.churchId))));
-    }
-
-    function canSubmitOwnFinancialReport(report) {
-      return isApprovedUser() && request.auth.uid == report.submittedBy && (
-        isChurchTreasurer() ||
-        (isDistrictPastor() && report.districtId == userDistrictId()) ||
-        // Fallback: user whose district field is set and matches the report district.
-        // Covers accounts whose onboarding write was blocked and role fields are still
-        // at their registration defaults.
-        (currentUserData().district != null &&
-         currentUserData().district == report.districtId) ||
-        // Fallback: treasurer whose churchId field matches the report church.
-        (currentUserData().churchId != null &&
-         currentUserData().churchId == report.churchId) ||
-        canWriteFinancialReport(report)
-      );
-    }
-
-    function isMissionLevelReporter() {
-      return isMinisterialSecretary() || isOfficer() || isDirector();
-    }
-
-    function isMissionScopedAdmin(missionId) {
-      return isAdmin() ||
-        (isMissionAdmin() && missionId == userMissionId());
-    }
-
-    function isUserMissionValue(missionValue) {
-      return missionValue == userMissionId() ||
-        (exists(/databases/$(database)/documents/missions/$(userMissionId())) &&
-          get(/databases/$(database)/documents/missions/$(userMissionId())).data.name == missionValue);
-    }
-
-    function canManageMissionValue(missionValue) {
-      return isAdmin() ||
-        (isMissionAdmin() && isUserMissionValue(missionValue));
     }
 
     // Phase 2 license gating — mirrors the client-side check in
@@ -887,17 +838,6 @@ service cloud.firestore {
       return missionId != null &&
         exists(/databases/$(database)/documents/mission_licenses/$(missionId)) &&
         missionLicenseDoc(missionId).status in ['expired', 'cancelled'];
-    }
-
-    function missionHasPremium(missionId) {
-      return missionId != null &&
-        exists(/databases/$(database)/documents/mission_licenses/$(missionId)) &&
-        missionLicenseDoc(missionId).plan == 'premium' &&
-        missionLicenseDoc(missionId).status in ['trial', 'active'];
-    }
-
-    function isDistrictScopedPastor(districtId) {
-      return isDistrictPastor() && districtId == userDistrictId();
     }
 
     // Returns true when a church (by ID) belongs to the current district pastor's district.
@@ -926,6 +866,22 @@ service cloud.firestore {
       allow get: if isValidId(docId) && isSignedIn();
     }
 
+    // A first-time sign-in whose email matches a standing userInvites/{email}
+    // document (see lib/services/auth_service.dart's _buildNewAccountData and
+    // PastorPro-React's src/lib/userInvites.ts) skips the normal pending/
+    // unapproved shape entirely, landing already approved with the invite's
+    // mission/role.
+    function isInvitedCreate(data) {
+      let invitePath = /databases/$(database)/documents/userInvites/$(request.auth.token.email);
+      return exists(invitePath) &&
+        data.userRole == get(invitePath).data.get('userRole', '') &&
+        data.get('missionId', '') == get(invitePath).data.get('missionId', '') &&
+        data.get('isActive', false) == true &&
+        data.get('isApproved', false) == true &&
+        data.get('approvalStatus', '') == 'approved' &&
+        data.get('onboardingCompleted', false) == true;
+    }
+
     // Users (PII Isolation + Strict Anti-Self-Elevation)
     match /users/{userId} {
       allow read: if isUnionReaderFor(resource.data.get('missionId', resource.data.get('mission', '')));
@@ -948,6 +904,10 @@ service cloud.firestore {
             incoming().get('isPremium', false) == false &&
             incoming().isActive == false &&
             incoming().get('approvalStatus', 'pending') == 'pending'
+          ) || (
+            incoming().email == request.auth.token.email &&
+            incoming().get('isAdmin', false) == false &&
+            isInvitedCreate(incoming())
           )
         );
       allow update: if isValidId(userId) && isVerified() &&
@@ -958,6 +918,30 @@ service cloud.firestore {
         incoming().get('createdAt', null) == existing().get('createdAt', null) &&
         incoming().updatedAt == request.time;
       allow delete: if isValidId(userId) && isSuperAdmin() && request.auth.uid != userId;
+    }
+
+    // Email invites (pre-assigned mission/role applied at first sign-in; see
+    // PastorPro-React's src/lib/userInvites.ts and isInvitedCreate above).
+    // Document ID is the lowercased invited email.
+    match /userInvites/{email} {
+      allow get: if isSignedIn() && (
+        (isVerified() && request.auth.token.email == email) || canManageUser(existing())
+      );
+      allow list: if isSignedIn() && canManageUser(existing());
+      allow create: if isValidUserInvite(incoming()) &&
+        incoming().email == email &&
+        incoming().invitedBy == request.auth.uid &&
+        incoming().invitedAt == request.time &&
+        incoming().updatedAt == request.time &&
+        canManageInvite(incoming().missionId, incoming().userRole);
+      allow update: if isValidUserInvite(incoming()) &&
+        incoming().email == existing().email &&
+        incoming().invitedBy == existing().invitedBy &&
+        incoming().invitedAt == existing().invitedAt &&
+        incoming().updatedAt == request.time &&
+        canManageInvite(existing().missionId, existing().userRole) &&
+        canManageInvite(incoming().missionId, incoming().userRole);
+      allow delete: if canManageUser(existing()) || (isVerified() && request.auth.token.email == email);
     }
 
     // Unions
@@ -1340,12 +1324,11 @@ service cloud.firestore {
     }
 
     // Church treasurer ledger: Sabbath-by-Sabbath debit/credit entries.
-    // Deliberately no isMissionAdmin()/isMissionPresident()/isMinisterialSecretary()/
-    // isOfficer()/isDirector() clause anywhere in this block — mission-level
-    // roles must never read ledger detail, only the derived monthly tithe/
-    // offerings total synced into financial_reports above. District pastor
-    // access is read-only (no write branch), matching district-level
-    // visibility without edit rights.
+    // Deliberately no mission-admin clause anywhere in this block —
+    // mission-level roles must never read ledger detail, only the derived
+    // monthly tithe/offerings total synced into financial_reports above.
+    // District pastor access is read-only (no write branch), matching
+    // district-level visibility without edit rights.
     match /church_ledger_entries/{entryId} {
       // isChurchTreasurer()/isUserChurch()/isTreasurerForChurch() are
       // independent OR'd conditions here, deliberately NOT nested as
