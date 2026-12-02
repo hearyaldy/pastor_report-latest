@@ -963,10 +963,11 @@ service cloud.firestore {
       allow create: if isValidId(missionId) && isAdmin() && isValidMission(incoming()) &&
         (!('unionId' in incoming()) || incoming().unionId == '' || exists(/databases/$(database)/documents/unions/$(incoming().unionId))) &&
         incoming().createdAt == request.time && incoming().updatedAt == request.time;
-      allow update: if isValidId(missionId) && isAdmin() && isValidMission(incoming()) &&
+      allow update: if isValidId(missionId) && isMissionAdminFor(missionId) && isValidMission(incoming()) &&
         (!('unionId' in incoming()) || incoming().unionId == '' || exists(/databases/$(database)/documents/unions/$(incoming().unionId))) &&
+        (isAdmin() || incoming().unionId == existing().get('unionId', '')) &&
         incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
-      allow delete: if isValidId(missionId) && isSuperAdmin();
+      allow delete: if isValidId(missionId) && isMissionAdminFor(missionId);
 
       match /departments/{departmentId} {
         allow read: if isUnionReaderFor(missionId);
@@ -1007,7 +1008,7 @@ service cloud.firestore {
       allow update: if isValidId(regionId) && isValidRegion(incoming()) && isMissionAdminFor(existing().missionId) &&
         incoming().missionId == existing().missionId &&
         incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
-      allow delete: if isValidId(regionId) && isAdmin();
+      allow delete: if isValidId(regionId) && isMissionAdminFor(existing().missionId);
     }
 
     // Districts
@@ -1021,7 +1022,7 @@ service cloud.firestore {
       allow update: if isValidId(districtId) && isValidDistrict(incoming()) && isMissionAdminFor(existing().missionId) &&
         incoming().missionId == existing().missionId &&
         incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
-      allow delete: if isValidId(districtId) && isAdmin();
+      allow delete: if isValidId(districtId) && isMissionAdminFor(existing().missionId);
     }
 
     // Churches
@@ -1046,7 +1047,7 @@ service cloud.firestore {
         get(/databases/$(database)/documents/districts/$(incoming().districtId)).data.missionId == incoming().missionId &&
         get(/databases/$(database)/documents/districts/$(incoming().districtId)).data.regionId == incoming().regionId &&
         (existing().get('createdAt', null) == null ? incoming().createdAt == request.time : incoming().createdAt == existing().createdAt) && incoming().updatedAt == request.time;
-      allow delete: if isValidId(churchId) && isAdmin();
+      allow delete: if isValidId(churchId) && isMissionAdminFor(userMission(existing()));
     }
 
     // Staff Directory
@@ -1059,7 +1060,7 @@ service cloud.firestore {
       allow update: if incoming().diff(existing()).affectedKeys().hasOnly(staffKeys()) && isValidId(staffId) && isValidStaff(incoming()) && isMissionAdminFor(userMission(existing())) &&
         incoming().missionId == userMission(existing()) &&
         (existing().get('createdAt', null) == null ? incoming().createdAt == request.time : incoming().createdAt == existing().createdAt) && incoming().updatedAt == request.time;
-      allow delete: if isValidId(staffId) && isAdmin();
+      allow delete: if isValidId(staffId) && isMissionAdminFor(userMission(existing()));
     }
 
     // Departments Directory
