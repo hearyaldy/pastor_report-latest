@@ -918,7 +918,7 @@ service cloud.firestore {
         incoming().get('uid', userId) == existing().get('uid', userId) &&
         incoming().get('createdAt', null) == existing().get('createdAt', null) &&
         incoming().updatedAt == request.time;
-      allow delete: if isValidId(userId) && isSuperAdmin() && request.auth.uid != userId;
+      allow delete: if isValidId(userId) && request.auth.uid != userId && canManageUser(existing());
     }
 
     // Email invites (pre-assigned mission/role applied at first sign-in; see
