@@ -379,7 +379,7 @@ service cloud.firestore {
     }
 
     function staffKeys() {
-      return ['id', 'name', 'role', 'missionId', 'mission', 'regionId', 'region', 'districtId', 'district', 'fullName', 'position', 'email', 'phone', 'department', 'notes', 'photoUrl', 'createdBy', 'status', 'isActive', 'createdAt', 'updatedAt'];
+      return ['id', 'name', 'role', 'missionId', 'mission', 'regionId', 'region', 'districtId', 'district', 'fullName', 'position', 'email', 'phone', 'department', 'notes', 'photoUrl', 'createdBy', 'status', 'isActive', 'createdAt', 'updatedAt', 'linkedUserId'];
     }
     function isValidStaff(data) {
       return data.keys().hasAll(['missionId', 'fullName', 'position', 'status', 'isActive', 'createdAt', 'updatedAt']) &&
@@ -389,6 +389,7 @@ service cloud.firestore {
         data.position is string && data.position.size() > 0 && data.position.size() <= 80 &&
         (!('name' in data) || data.name == data.fullName) && (!('role' in data) || data.role == data.position) &&
         validOptStr(data, 'email', 200) && validOptStr(data, 'phone', 40) && nullableOptStr(data, 'department', 120) && nullableOptStr(data, 'notes', 2000) &&
+        validOptStr(data, 'linkedUserId', 128) &&
         data.status in ['active', 'inactive', 'transferred'] && data.isActive is bool && data.createdAt is timestamp && data.updatedAt is timestamp;
     }
 
