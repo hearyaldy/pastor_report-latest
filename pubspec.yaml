@@ -61,6 +61,7 @@ flutter_launcher_icons:
 flutter:
   uses-material-design: true
   assets:
+    - assets/icon/app_icon.png
     - assets/images/ # Ensure your header image is placed here
     - assets/SAB Ministerial Pastoral Monthly Report-New - Borang A & B.xlsx
     - assets/sabah_mission_staff.csv

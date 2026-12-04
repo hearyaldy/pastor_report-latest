@@ -106,6 +106,8 @@ class UserModel {
   // False only for a Google sign-in account awaiting admin approval.
   // Absent on legacy/email-password docs, which default to approved.
   final bool isApproved;
+  // 'pending' | 'approved' | 'rejected'. Null on legacy/email-password docs.
+  final String? approvalStatus;
 
   UserModel({
     required this.uid,
@@ -120,6 +122,7 @@ class UserModel {
     this.isPremium = false,
     this.onboardingCompleted = false,
     this.isApproved = true,
+    this.approvalStatus,
   });
 
   // Backward compatibility getters
@@ -127,6 +130,7 @@ class UserModel {
       userRole == UserRole.admin || userRole == UserRole.superAdmin;
   bool get isSuperAdmin => userRole == UserRole.superAdmin;
   bool get isMissionAdmin => userRole == UserRole.missionAdmin;
+  bool get isRejected => approvalStatus == 'rejected';
   bool get isMinisterialSecretary => userRole == UserRole.ministerialSecretary;
   bool get isOfficer => userRole == UserRole.officer;
   bool get isDirector => userRole == UserRole.director;
@@ -218,6 +222,7 @@ class UserModel {
       isPremium: map['isPremium'] ?? false,
       onboardingCompleted: map['onboardingCompleted'] ?? false,
       isApproved: map['isApproved'] ?? true,
+      approvalStatus: map['approvalStatus'],
     );
   }
 
@@ -284,6 +289,7 @@ class UserModel {
     bool? isPremium,
     bool? onboardingCompleted,
     bool? isApproved,
+    String? approvalStatus,
   }) {
     return UserModel(
       uid: uid ?? this.uid,
@@ -298,6 +304,7 @@ class UserModel {
       isPremium: isPremium ?? this.isPremium,
       onboardingCompleted: onboardingCompleted ?? this.onboardingCompleted,
       isApproved: isApproved ?? this.isApproved,
+      approvalStatus: approvalStatus ?? this.approvalStatus,
     );
   }
 }

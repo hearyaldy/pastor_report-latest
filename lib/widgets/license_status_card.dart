@@ -9,8 +9,9 @@ import 'package:pastor_report/models/mission_license_model.dart';
 /// nothing here is actionable.
 class LicenseStatusCard extends StatelessWidget {
   final MissionLicense license;
+  final Color? foregroundColor;
 
-  const LicenseStatusCard({super.key, required this.license});
+  const LicenseStatusCard({super.key, required this.license, this.foregroundColor});
 
   @override
   Widget build(BuildContext context) {
@@ -41,7 +42,7 @@ class LicenseStatusCard extends StatelessWidget {
           label,
           style: TextStyle(
             fontSize: 12,
-            color: Colors.white.withValues(alpha: 0.85),
+            color: foregroundColor ?? Colors.white.withValues(alpha: 0.85),
             fontWeight: FontWeight.w500,
           ),
           overflow: TextOverflow.ellipsis,

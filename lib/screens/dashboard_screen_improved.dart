@@ -5,6 +5,9 @@ import 'package:intl/intl.dart';
 import 'package:pastor_report/providers/auth_provider.dart';
 import 'package:pastor_report/providers/mission_license_provider.dart';
 import 'package:pastor_report/widgets/license_status_card.dart';
+import 'package:pastor_report/widgets/logout_confirmation_sheet.dart';
+import 'package:pastor_report/widgets/line_theme_background.dart';
+import 'package:pastor_report/widgets/account_avatar.dart';
 import 'package:pastor_report/models/department_model.dart';
 import 'package:pastor_report/models/user_model.dart';
 import 'package:pastor_report/models/todo_model.dart';
@@ -38,14 +41,12 @@ class ImprovedDashboardScreen extends StatefulWidget {
 }
 
 class _ImprovedDashboardScreenState extends State<ImprovedDashboardScreen> {
-  final TextEditingController _searchController = TextEditingController();
   final TextEditingController _todoController = TextEditingController();
   final TextEditingController _activityController = TextEditingController();
   final TextEditingController _mileageController =
       TextEditingController(text: '0');
   final TextEditingController _locationController = TextEditingController();
   final TextEditingController _noteController = TextEditingController();
-  String _searchQuery = '';
   bool _showQuickActions = false;
   String _quickActionTab = 'activity'; // 'activity' or 'todo'
   int _selectedTodoPriority = 1; // 0: Low, 1: Medium, 2: High
@@ -89,7 +90,6 @@ class _ImprovedDashboardScreenState extends State<ImprovedDashboardScreen> {
 
   @override
   void dispose() {
-    _searchController.dispose();
     _todoController.dispose();
     _activityController.dispose();
     _mileageController.dispose();
@@ -141,7 +141,10 @@ class _ImprovedDashboardScreenState extends State<ImprovedDashboardScreen> {
         if (license == null) return const SizedBox.shrink();
         return Padding(
           padding: const EdgeInsets.only(top: 6),
-          child: LicenseStatusCard(license: license),
+          child: LicenseStatusCard(
+            license: license,
+            foregroundColor: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
         );
       },
     );
@@ -160,22 +163,14 @@ class _ImprovedDashboardScreenState extends State<ImprovedDashboardScreen> {
 
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      body: WebWrapper(
+      body: LineThemeBackground(
+        emphasized: true,
+        child: WebWrapper(
         maxWidth: _maxDashboardWidth,
         child: CustomScrollView(
         slivers: [
           // Modern App Bar with gradient
           _buildModernAppBar(user),
-
-          // Search Bar Section
-          SliverToBoxAdapter(
-            child: _constrainContent(
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                child: _buildSearchBar(),
-              ),
-            ),
-          ),
 
           // Onboarding incomplete banner
           if (user != null && !user.onboardingCompleted)
@@ -234,45 +229,68 @@ class _ImprovedDashboardScreenState extends State<ImprovedDashboardScreen> {
           _buildRecentActivitiesSection(),
 
           // Bottom Padding
-          const SliverToBoxAdapter(child: SizedBox(height: 80)),
+          SliverToBoxAdapter(
+            child: SizedBox(
+              height: (MediaQuery.paddingOf(context).bottom + 16)
+                  .clamp(80.0, double.infinity),
+            ),
+          ),
         ],
       ),
     ),
+      ),
+    );
+  }
+
+  static const _cardBlue = Color(0xFF5884B8);
+  static const _cardAmber = Color(0xFFBA8A45);
+  static const _cardMint = Color(0xFF428F82);
+  static const _cardLavender = Color(0xFF8B78AA);
+
+  BoxDecoration _dashboardCardDecoration({Color? accent, double radius = 20}) {
+    final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    final tint = accent ?? theme.colorScheme.primary;
+    final base = dark ? const Color(0xFF17333F) : const Color(0xFFE8F0F2);
+    return BoxDecoration(
+      gradient: LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [
+          Color.alphaBlend(tint.withAlpha(dark ? 65 : 72), base).withAlpha(215),
+          Color.alphaBlend(tint.withAlpha(dark ? 24 : 30), base).withAlpha(190),
+        ],
+      ),
+      borderRadius: BorderRadius.circular(radius),
+      border: Border.all(color: tint.withAlpha(dark ? 90 : 65)),
+      boxShadow: [
+        BoxShadow(
+          color: tint.withAlpha(dark ? 22 : 16),
+          blurRadius: 18,
+          offset: const Offset(0, 5),
+        ),
+      ],
     );
   }
 
   Widget _buildModernAppBar(UserModel? user) {
+    final colors = Theme.of(context).colorScheme;
     return SliverAppBar(
       expandedHeight: 184, // Increased to fit the license status line under the role badge
       floating: false,
       pinned: true,
       elevation: 0,
-      backgroundColor: context.colors.primary,
+      backgroundColor: Colors.transparent,
+      scrolledUnderElevation: 0,
+      forceMaterialTransparency: true,
+      foregroundColor: colors.onSurface,
+      surfaceTintColor: Colors.transparent,
       actions: [
         if (user != null) ...[
           IconButton(
-            icon: const Icon(Icons.logout, color: Colors.white),
+            icon: Icon(Icons.logout, color: colors.onSurface),
             onPressed: () async {
-              final confirmed = await showDialog<bool>(
-                context: context,
-                builder: (context) => AlertDialog(
-                  title: const Text('Logout'),
-                  content: const Text('Are you sure you want to logout?'),
-                  actions: [
-                    TextButton(
-                      onPressed: () => Navigator.pop(context, false),
-                      child: const Text('Cancel'),
-                    ),
-                    ElevatedButton(
-                      onPressed: () => Navigator.pop(context, true),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.red,
-                      ),
-                      child: const Text('Logout'),
-                    ),
-                  ],
-                ),
-              );
+              final confirmed = await showLogoutConfirmationSheet(context);
 
               if (confirmed == true && mounted) {
                 final authProvider =
@@ -288,25 +306,18 @@ class _ImprovedDashboardScreenState extends State<ImprovedDashboardScreen> {
                 }
               }
             },
-            tooltip: 'Logout',
+            tooltip: 'Sign out',
           ),
           IconButton(
-            icon: const Icon(Icons.settings_outlined, color: Colors.white),
+            icon: Icon(Icons.settings_outlined, color: colors.onSurface),
             onPressed: () => Navigator.pushNamed(context, '/settings'),
             tooltip: 'Settings',
           ),
         ],
       ],
       flexibleSpace: FlexibleSpaceBar(
-        background: Container(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: context.colors.primaryGradient,
-            ),
-          ),
-          child: SafeArea(
+        background: SafeArea(
+          bottom: false,
             child: Padding(
               padding: const EdgeInsets.fromLTRB(20, 60, 20, 20),
               child: Column(
@@ -326,7 +337,7 @@ class _ImprovedDashboardScreenState extends State<ImprovedDashboardScreen> {
                                 'Welcome back,',
                                 style: TextStyle(
                                   fontSize: 12,
-                                  color: Colors.white.withValues(alpha: 0.9),
+                                  color: colors.onSurfaceVariant,
                                 ),
                                 overflow: TextOverflow.ellipsis,
                                 maxLines: 1,
@@ -337,7 +348,7 @@ class _ImprovedDashboardScreenState extends State<ImprovedDashboardScreen> {
                                 style: TextStyle(
                                   fontSize: 18,
                                   fontWeight: FontWeight.bold,
-                                  color: Theme.of(context).cardColor,
+                                  color: colors.onSurface,
                                 ),
                                 overflow: TextOverflow.ellipsis,
                                 maxLines: 1,
@@ -349,24 +360,11 @@ class _ImprovedDashboardScreenState extends State<ImprovedDashboardScreen> {
                           ),
                         ),
                         const SizedBox(width: 12),
-                        CircleAvatar(
-                          radius: 24,
-                          backgroundColor:
-                              Theme.of(context).scaffoldBackgroundColor,
-                          backgroundImage: _profilePicturePath != null
+                        AccountAvatar(
+                          displayName: user.displayName,
+                          photoUrl: context.read<AuthProvider>().googlePhotoUrl,
+                          fallbackImage: _profilePicturePath != null
                               ? FileImage(File(_profilePicturePath!))
-                              : null,
-                          child: _profilePicturePath == null
-                              ? Text(
-                                  user.displayName.isNotEmpty
-                                      ? user.displayName[0].toUpperCase()
-                                      : 'U',
-                                  style: TextStyle(
-                                    fontSize: 20,
-                                    fontWeight: FontWeight.bold,
-                                    color: context.colors.primary,
-                                  ),
-                                )
                               : null,
                         ),
                       ],
@@ -377,7 +375,7 @@ class _ImprovedDashboardScreenState extends State<ImprovedDashboardScreen> {
                       style: TextStyle(
                         fontSize: 28,
                         fontWeight: FontWeight.bold,
-                        color: Theme.of(context).cardColor,
+                        color: colors.onSurface,
                       ),
                     ),
                     const SizedBox(height: 8),
@@ -385,84 +383,39 @@ class _ImprovedDashboardScreenState extends State<ImprovedDashboardScreen> {
                       'Church Management System',
                       style: TextStyle(
                         fontSize: 14,
-                        color: Colors.white.withValues(alpha: 0.9),
+                        color: colors.onSurfaceVariant,
                       ),
                     ),
                   ],
                 ],
               ),
             ),
-          ),
         ),
       ),
     );
   }
 
-  Widget _buildSearchBar() {
-    return Container(
-      height: 50,
-      decoration: BoxDecoration(
-        color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular(25),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.1),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: TextField(
-        controller: _searchController,
-        autofocus: false,
-        onChanged: (value) =>
-            setState(() => _searchQuery = value.toLowerCase()),
-        decoration: InputDecoration(
-          hintText: 'Search departments...',
-          hintStyle: TextStyle(color: Theme.of(context).dividerColor),
-          prefixIcon: Icon(Icons.search, color: context.colors.primary),
-          suffixIcon: _searchQuery.isNotEmpty
-              ? IconButton(
-                  icon: const Icon(Icons.clear, size: 20),
-                  onPressed: () {
-                    _searchController.clear();
-                    setState(() => _searchQuery = '');
-                  },
-                )
-              : null,
-          border: InputBorder.none,
-          contentPadding:
-              const EdgeInsets.symmetric(horizontal: 20, vertical: 15),
-        ),
-      ),
-    );
-  }
+
 
   Widget _buildRoleBadge(UserModel user) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       decoration: BoxDecoration(
-        color: _getRoleColor(user),
+        color: _getRoleColor(user).withAlpha(20),
         borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.2),
-            blurRadius: 4,
-            offset: const Offset(0, 2),
-          ),
-        ],
+
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(_getRoleIcon(user), size: 14, color: Colors.white),
+          Icon(_getRoleIcon(user), size: 14, color: context.colors.primary),
           const SizedBox(width: 6),
           Text(
             user.displayRole.toUpperCase(),
             style: TextStyle(
               fontSize: 11,
               fontWeight: FontWeight.bold,
-              color: Theme.of(context).cardColor,
+              color: context.colors.primary,
               letterSpacing: 0.5,
             ),
           ),
@@ -504,21 +457,21 @@ class _ImprovedDashboardScreenState extends State<ImprovedDashboardScreen> {
                             'Pending Todos',
                             stats['todos'] ?? 0,
                             Icons.check_circle_outline,
-                            Colors.blue,
+                            _cardBlue,
                           );
                         case 1:
                           return _buildStatCard(
                             'Events',
                             stats['appointments'] ?? 0,
                             Icons.event,
-                            Colors.orange,
+                            _cardAmber,
                           );
                         case 2:
                           return _buildStatCard(
                             'Activities',
                             stats['activities'] ?? 0,
                             Icons.assignment,
-                            Colors.green,
+                            _cardMint,
                           );
                         default:
                           return const SizedBox.shrink();
@@ -534,7 +487,7 @@ class _ImprovedDashboardScreenState extends State<ImprovedDashboardScreen> {
                           'Pending Todos',
                           stats['todos'] ?? 0,
                           Icons.check_circle_outline,
-                          Colors.blue,
+                          _cardBlue,
                         ),
                       ),
                       const SizedBox(width: 12),
@@ -543,7 +496,7 @@ class _ImprovedDashboardScreenState extends State<ImprovedDashboardScreen> {
                           'Events',
                           stats['appointments'] ?? 0,
                           Icons.event,
-                          Colors.orange,
+                          _cardAmber,
                         ),
                       ),
                       const SizedBox(width: 12),
@@ -552,7 +505,7 @@ class _ImprovedDashboardScreenState extends State<ImprovedDashboardScreen> {
                           'Activities',
                           stats['activities'] ?? 0,
                           Icons.assignment,
-                          Colors.green,
+                          _cardMint,
                         ),
                       ),
                     ],
@@ -569,27 +522,17 @@ class _ImprovedDashboardScreenState extends State<ImprovedDashboardScreen> {
   Widget _buildStatCard(String label, int count, IconData icon, Color color) {
     return Container(
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
+      decoration: _dashboardCardDecoration(accent: color),
       child: Column(
         children: [
-          Icon(icon, color: color, size: 32),
+          Icon(icon, color: _getIconColor(color), size: 32),
           const SizedBox(height: 8),
           Text(
             count.toString(),
             style: TextStyle(
               fontSize: 24,
               fontWeight: FontWeight.bold,
-              color: color,
+              color: _getIconColor(color),
             ),
           ),
           const SizedBox(height: 4),
@@ -614,13 +557,20 @@ class _ImprovedDashboardScreenState extends State<ImprovedDashboardScreen> {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
             child: Card(
-              elevation: 2,
+              color: Color.alphaBlend(
+                _cardLavender.withAlpha(55),
+                Theme.of(context).brightness == Brightness.dark
+                    ? const Color(0xFF17333F)
+                    : const Color(0xFFE8F0F2),
+              ).withAlpha(210),
+              surfaceTintColor: Colors.transparent,
+              elevation: 0,
               margin: EdgeInsets.zero,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(16),
                 side: BorderSide(
-                  color: context.colors.withAlpha(context.colors.primary, 0.3),
-                  width: 2,
+                  color: context.colors.primary.withAlpha(32),
+                  width: 1,
                 ),
               ),
               child: Column(
@@ -1370,38 +1320,21 @@ class _ImprovedDashboardScreenState extends State<ImprovedDashboardScreen> {
         if (!snapshot.hasData) {
           return Container(
             padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  Colors.blue[400]!,
-                  Colors.blue[600]!,
-                ],
-              ),
-              borderRadius: BorderRadius.circular(16),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.blue.withValues(alpha: 0.3),
-                  blurRadius: 10,
-                  offset: const Offset(0, 4),
-                ),
-              ],
-            ),
-            child: const Center(
+            decoration: _dashboardCardDecoration(accent: _cardBlue),
+            child: Center(
               child: Padding(
                 padding: EdgeInsets.all(24),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     CircularProgressIndicator(
-                      valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                      valueColor: AlwaysStoppedAnimation<Color>(context.colors.primary),
                     ),
                     SizedBox(height: 12),
                     Text(
                       'Loading todos...',
                       style: TextStyle(
-                        color: Colors.white70,
+                        color: context.colors.textSecondary,
                         fontSize: 12,
                       ),
                     ),
@@ -1419,24 +1352,7 @@ class _ImprovedDashboardScreenState extends State<ImprovedDashboardScreen> {
           onTap: () => Navigator.pushNamed(context, '/todos'),
           child: Container(
             padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  Colors.blue[400]!,
-                  Colors.blue[600]!,
-                ],
-              ),
-              borderRadius: BorderRadius.circular(16),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.blue.withValues(alpha: 0.3),
-                  blurRadius: 10,
-                  offset: const Offset(0, 4),
-                ),
-              ],
-            ),
+            decoration: _dashboardCardDecoration(accent: _cardBlue),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -1444,18 +1360,18 @@ class _ImprovedDashboardScreenState extends State<ImprovedDashboardScreen> {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Icon(Icons.check_circle_outline,
-                        color: Theme.of(context).cardColor, size: 28),
+                        color: _getIconColor(_cardBlue), size: 28),
                     Container(
                       padding: const EdgeInsets.symmetric(
                           horizontal: 10, vertical: 4),
                       decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.3),
+                        color: _cardBlue.withAlpha(30),
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: Text(
                         '${incompleteTodos.length}',
                         style: TextStyle(
-                          color: Theme.of(context).cardColor,
+                          color: context.colors.textPrimary,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
@@ -1468,17 +1384,17 @@ class _ImprovedDashboardScreenState extends State<ImprovedDashboardScreen> {
                   style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.bold,
-                    color: Theme.of(context).cardColor,
+                    color: context.colors.textPrimary,
                   ),
                 ),
                 const SizedBox(height: 8),
                 Expanded(
                   child: incompleteTodos.isEmpty
-                      ? const Center(
+                      ? Center(
                           child: Text(
                             'No pending todos',
                             style:
-                                TextStyle(color: Colors.white70, fontSize: 12),
+                                TextStyle(color: context.colors.textSecondary, fontSize: 12),
                           ),
                         )
                       : ListView.builder(
@@ -1494,14 +1410,14 @@ class _ImprovedDashboardScreenState extends State<ImprovedDashboardScreen> {
                                         ? Icons.priority_high
                                         : Icons.circle,
                                     size: 12,
-                                    color: Theme.of(context).cardColor,
+                                    color: context.colors.textPrimary,
                                   ),
                                   const SizedBox(width: 8),
                                   Expanded(
                                     child: Text(
                                       todo.content,
                                       style: TextStyle(
-                                        color: Theme.of(context).cardColor,
+                                        color: context.colors.textPrimary,
                                         fontSize: 12,
                                       ),
                                       maxLines: 1,
@@ -1541,38 +1457,21 @@ class _ImprovedDashboardScreenState extends State<ImprovedDashboardScreen> {
         if (!snapshot.hasData) {
           return Container(
             padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  Colors.orange[400]!,
-                  Colors.orange[600]!,
-                ],
-              ),
-              borderRadius: BorderRadius.circular(16),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.orange.withValues(alpha: 0.3),
-                  blurRadius: 10,
-                  offset: const Offset(0, 4),
-                ),
-              ],
-            ),
-            child: const Center(
+            decoration: _dashboardCardDecoration(accent: _cardAmber),
+            child: Center(
               child: Padding(
                 padding: EdgeInsets.all(24),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     CircularProgressIndicator(
-                      valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                      valueColor: AlwaysStoppedAnimation<Color>(context.colors.primary),
                     ),
                     SizedBox(height: 12),
                     Text(
                       'Loading events...',
                       style: TextStyle(
-                        color: Colors.white70,
+                        color: context.colors.textSecondary,
                         fontSize: 12,
                       ),
                     ),
@@ -1608,24 +1507,7 @@ class _ImprovedDashboardScreenState extends State<ImprovedDashboardScreen> {
           onTap: () => Navigator.pushNamed(context, '/calendar'),
           child: Container(
             padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  Colors.orange[400]!,
-                  Colors.orange[600]!,
-                ],
-              ),
-              borderRadius: BorderRadius.circular(16),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.orange.withValues(alpha: 0.3),
-                  blurRadius: 10,
-                  offset: const Offset(0, 4),
-                ),
-              ],
-            ),
+            decoration: _dashboardCardDecoration(accent: _cardAmber),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -1633,18 +1515,18 @@ class _ImprovedDashboardScreenState extends State<ImprovedDashboardScreen> {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Icon(Icons.calendar_today,
-                        color: Theme.of(context).cardColor, size: 28),
+                        color: _getIconColor(_cardAmber), size: 28),
                     Container(
                       padding: const EdgeInsets.symmetric(
                           horizontal: 10, vertical: 4),
                       decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.3),
+                        color: _cardAmber.withAlpha(30),
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: Text(
                         '${displayItems.length}',
                         style: TextStyle(
-                          color: Theme.of(context).cardColor,
+                          color: context.colors.textPrimary,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
@@ -1657,17 +1539,17 @@ class _ImprovedDashboardScreenState extends State<ImprovedDashboardScreen> {
                   style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.bold,
-                    color: Theme.of(context).cardColor,
+                    color: context.colors.textPrimary,
                   ),
                 ),
                 const SizedBox(height: 8),
                 Expanded(
                   child: displayItems.isEmpty
-                      ? const Center(
+                      ? Center(
                           child: Text(
                             'No upcoming events',
                             style:
-                                TextStyle(color: Colors.white70, fontSize: 12),
+                                TextStyle(color: context.colors.textSecondary, fontSize: 12),
                           ),
                         )
                       : ListView.builder(
@@ -1689,7 +1571,7 @@ class _ImprovedDashboardScreenState extends State<ImprovedDashboardScreen> {
                                         ? Icons.event
                                         : Icons.calendar_today,
                                     size: 12,
-                                    color: Colors.white70,
+                                    color: context.colors.textSecondary,
                                   ),
                                   const SizedBox(width: 6),
                                   Expanded(
@@ -1700,7 +1582,7 @@ class _ImprovedDashboardScreenState extends State<ImprovedDashboardScreen> {
                                         Text(
                                           title,
                                           style: TextStyle(
-                                            color: Theme.of(context).cardColor,
+                                            color: context.colors.textPrimary,
                                             fontSize: 13,
                                             fontWeight: FontWeight.w600,
                                           ),
@@ -1710,8 +1592,8 @@ class _ImprovedDashboardScreenState extends State<ImprovedDashboardScreen> {
                                         Text(
                                           DateFormat('MMM dd, hh:mm a')
                                               .format(dateTime),
-                                          style: const TextStyle(
-                                            color: Colors.white70,
+                                          style: TextStyle(
+                                            color: context.colors.textSecondary,
                                             fontSize: 11,
                                           ),
                                         ),
@@ -1749,34 +1631,17 @@ class _ImprovedDashboardScreenState extends State<ImprovedDashboardScreen> {
           onTap: () => Navigator.pushNamed(context, '/borang-b-list'),
           child: Container(
             padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  Colors.teal[400]!,
-                  Colors.teal[600]!,
-                ],
-              ),
-              borderRadius: BorderRadius.circular(16),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.teal.withValues(alpha: 0.3),
-                  blurRadius: 10,
-                  offset: const Offset(0, 4),
-                ),
-              ],
-            ),
+            decoration: _dashboardCardDecoration(accent: _cardMint),
             child: Row(
               children: [
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.3),
+                    color: _cardMint.withAlpha(30),
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Icon(Icons.assignment,
-                      color: Theme.of(context).cardColor, size: 32),
+                      color: _getIconColor(_cardMint), size: 32),
                 ),
                 const SizedBox(width: 16),
                 Expanded(
@@ -1789,7 +1654,7 @@ class _ImprovedDashboardScreenState extends State<ImprovedDashboardScreen> {
                         style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.bold,
-                          color: Theme.of(context).cardColor,
+                          color: context.colors.textPrimary,
                         ),
                       ),
                       const SizedBox(height: 4),
@@ -1797,8 +1662,8 @@ class _ImprovedDashboardScreenState extends State<ImprovedDashboardScreen> {
                         hasReport
                             ? 'Tap to view/edit report'
                             : 'Tap to create this month\'s report',
-                        style: const TextStyle(
-                          color: Colors.white70,
+                        style: TextStyle(
+                          color: context.colors.textSecondary,
                           fontSize: 12,
                         ),
                       ),
@@ -1807,7 +1672,7 @@ class _ImprovedDashboardScreenState extends State<ImprovedDashboardScreen> {
                 ),
                 Icon(
                   hasReport ? Icons.check_circle : Icons.add_circle_outline,
-                  color: Theme.of(context).cardColor,
+                  color: _getIconColor(_cardMint),
                   size: 28,
                 ),
               ],
@@ -1823,34 +1688,17 @@ class _ImprovedDashboardScreenState extends State<ImprovedDashboardScreen> {
       onTap: () => Navigator.pushNamed(context, '/all-borang-b-reports'),
       child: Container(
         padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [
-              Colors.orange[400]!,
-              Colors.orange[600]!,
-            ],
-          ),
-          borderRadius: BorderRadius.circular(16),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.orange.withValues(alpha: 0.3),
-              blurRadius: 10,
-              offset: const Offset(0, 4),
-            ),
-          ],
-        ),
+        decoration: _dashboardCardDecoration(accent: _cardAmber),
         child: Row(
           children: [
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.3),
+                color: _cardAmber.withAlpha(30),
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Icon(Icons.library_books,
-                  color: Theme.of(context).cardColor, size: 32),
+                  color: _getIconColor(_cardAmber), size: 32),
             ),
             const SizedBox(width: 16),
             Expanded(
@@ -1863,14 +1711,14 @@ class _ImprovedDashboardScreenState extends State<ImprovedDashboardScreen> {
                     style: TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.bold,
-                      color: Theme.of(context).cardColor,
+                      color: context.colors.textPrimary,
                     ),
                   ),
                   const SizedBox(height: 4),
-                  const Text(
+                  Text(
                     'View all submitted reports',
                     style: TextStyle(
-                      color: Colors.white70,
+                      color: context.colors.textSecondary,
                       fontSize: 12,
                     ),
                   ),
@@ -1879,7 +1727,7 @@ class _ImprovedDashboardScreenState extends State<ImprovedDashboardScreen> {
             ),
             Icon(
               Icons.arrow_forward_ios,
-              color: Theme.of(context).cardColor,
+              color: _getIconColor(_cardAmber),
               size: 20,
             ),
           ],
@@ -1912,34 +1760,17 @@ class _ImprovedDashboardScreenState extends State<ImprovedDashboardScreen> {
               onTap: () => Navigator.pushNamed(context, '/my-ministry'),
               child: Container(
                 padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [
-                      Colors.deepPurple[400]!,
-                      Colors.deepPurple[600]!,
-                    ],
-                  ),
-                  borderRadius: BorderRadius.circular(16),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.deepPurple.withValues(alpha: 0.3),
-                      blurRadius: 10,
-                      offset: const Offset(0, 4),
-                    ),
-                  ],
-                ),
+                decoration: _dashboardCardDecoration(accent: _cardLavender),
                 child: Row(
                   children: [
                     Container(
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.3),
+                        color: _cardLavender.withAlpha(30),
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: Icon(Icons.church,
-                          color: Theme.of(context).cardColor, size: 32),
+                          color: _getIconColor(_cardLavender), size: 32),
                     ),
                     const SizedBox(width: 16),
                     Expanded(
@@ -1952,14 +1783,14 @@ class _ImprovedDashboardScreenState extends State<ImprovedDashboardScreen> {
                             style: TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.bold,
-                              color: Theme.of(context).cardColor,
+                              color: context.colors.textPrimary,
                             ),
                           ),
                           const SizedBox(height: 4),
                           Text(
                             '$churchCount ${churchCount == 1 ? 'Church' : 'Churches'} • $staffCount ${staffCount == 1 ? 'Staff' : 'Staff'}',
-                            style: const TextStyle(
-                              color: Colors.white70,
+                            style: TextStyle(
+                              color: context.colors.textSecondary,
                               fontSize: 12,
                             ),
                           ),
@@ -1968,7 +1799,7 @@ class _ImprovedDashboardScreenState extends State<ImprovedDashboardScreen> {
                     ),
                     Icon(
                       Icons.arrow_forward_ios,
-                      color: Theme.of(context).cardColor,
+                      color: _getIconColor(_cardLavender),
                       size: 20,
                     ),
                   ],
@@ -1986,34 +1817,17 @@ class _ImprovedDashboardScreenState extends State<ImprovedDashboardScreen> {
       onTap: () => Navigator.pushNamed(context, '/quarterly-reports'),
       child: Container(
         padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [
-              Colors.teal[400]!,
-              Colors.teal[600]!,
-            ],
-          ),
-          borderRadius: BorderRadius.circular(16),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.teal.withValues(alpha: 0.3),
-              blurRadius: 10,
-              offset: const Offset(0, 4),
-            ),
-          ],
-        ),
+        decoration: _dashboardCardDecoration(accent: _cardMint),
         child: Row(
           children: [
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.3),
+                color: _cardMint.withAlpha(30),
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Icon(Icons.assignment_outlined,
-                  color: Theme.of(context).cardColor, size: 32),
+                  color: _getIconColor(_cardMint), size: 32),
             ),
             const SizedBox(width: 16),
             Expanded(
@@ -2026,14 +1840,14 @@ class _ImprovedDashboardScreenState extends State<ImprovedDashboardScreen> {
                     style: TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.bold,
-                      color: Theme.of(context).cardColor,
+                      color: context.colors.textPrimary,
                     ),
                   ),
                   const SizedBox(height: 4),
-                  const Text(
+                  Text(
                     'Kanak-Kanak & Penatalayanan',
                     style: TextStyle(
-                      color: Colors.white70,
+                      color: context.colors.textSecondary,
                       fontSize: 12,
                     ),
                   ),
@@ -2042,7 +1856,7 @@ class _ImprovedDashboardScreenState extends State<ImprovedDashboardScreen> {
             ),
             Icon(
               Icons.arrow_forward_ios,
-              color: Theme.of(context).cardColor,
+              color: _getIconColor(_cardMint),
               size: 20,
             ),
           ],
@@ -2064,36 +1878,19 @@ class _ImprovedDashboardScreenState extends State<ImprovedDashboardScreen> {
           Container(
             margin: const EdgeInsets.fromLTRB(16, 24, 16, 12),
             padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  context.colors.primary,
-                  context.colors.withAlpha(context.colors.primary, 0.8),
-                ],
-              ),
-              borderRadius: BorderRadius.circular(16),
-              boxShadow: [
-                BoxShadow(
-                  color: context.colors.withAlpha(context.colors.primary, 0.3),
-                  blurRadius: 10,
-                  offset: const Offset(0, 4),
-                ),
-              ],
-            ),
+            decoration: _dashboardCardDecoration(accent: _cardBlue),
             child: Row(
               children: [
                 // Icon
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.2),
+                    color: _cardBlue.withAlpha(30),
                     shape: BoxShape.circle,
                   ),
                   child: Icon(
                     Icons.dashboard,
-                    color: Theme.of(context).cardColor,
+                    color: _getIconColor(_cardBlue),
                     size: 28,
                   ),
                 ),
@@ -2108,24 +1905,24 @@ class _ImprovedDashboardScreenState extends State<ImprovedDashboardScreen> {
                         style: TextStyle(
                           fontSize: 20,
                           fontWeight: FontWeight.bold,
-                          color: Theme.of(context).cardColor,
+                          color: context.colors.textPrimary,
                         ),
                       ),
                       const SizedBox(height: 4),
                       Row(
                         children: [
-                          const Icon(
+                          Icon(
                             Icons.business,
                             size: 14,
-                            color: Colors.white70,
+                            color: context.colors.textSecondary,
                           ),
                           const SizedBox(width: 4),
                           Expanded(
                             child: Text(
                               missionName,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 13,
-                                color: Colors.white70,
+                                color: context.colors.textSecondary,
                               ),
                               overflow: TextOverflow.ellipsis,
                             ),
@@ -2139,17 +1936,17 @@ class _ImprovedDashboardScreenState extends State<ImprovedDashboardScreen> {
                 if (user != null)
                   Container(
                     decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.2),
+                      color: _cardBlue.withAlpha(30),
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: TextButton.icon(
                       onPressed: () =>
                           Navigator.pushNamed(context, '/departments'),
                       icon: Icon(Icons.arrow_forward,
-                          color: Theme.of(context).cardColor, size: 18),
-                      label: const Text(
+                          color: _getIconColor(_cardBlue), size: 18),
+                      label: Text(
                         'View All',
-                        style: TextStyle(color: Colors.white),
+                        style: TextStyle(color: context.colors.primary),
                       ),
                     ),
                   ),
@@ -2193,12 +1990,7 @@ class _ImprovedDashboardScreenState extends State<ImprovedDashboardScreen> {
           );
         }
 
-        var departments = snapshot.data!;
-        if (_searchQuery.isNotEmpty) {
-          departments = departments
-              .where((dept) => dept.name.toLowerCase().contains(_searchQuery))
-              .toList();
-        }
+        final departments = snapshot.data!;
 
         final displayDepartments = departments.take(4).toList();
         final hasMore = departments.length > 4;
@@ -2267,21 +2059,7 @@ class _ImprovedDashboardScreenState extends State<ImprovedDashboardScreen> {
     return GestureDetector(
       onTap: () => _handleDepartmentTap(department, allDepartments),
       child: Container(
-        decoration: BoxDecoration(
-          color: cardColor,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: Theme.of(context).cardColor,
-            width: 3,
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.08),
-              blurRadius: 10,
-              offset: const Offset(0, 4),
-            ),
-          ],
-        ),
+        decoration: _dashboardCardDecoration(accent: cardColor),
         child: Material(
           color: Colors.transparent,
           child: InkWell(
@@ -2317,7 +2095,7 @@ class _ImprovedDashboardScreenState extends State<ImprovedDashboardScreen> {
                           Text(
                             'Inactive',
                             style: TextStyle(
-                              color: Theme.of(context).cardColor,
+                              color: Colors.white,
                               fontSize: 10,
                               fontWeight: FontWeight.bold,
                             ),
@@ -2338,7 +2116,7 @@ class _ImprovedDashboardScreenState extends State<ImprovedDashboardScreen> {
                         width: 48,
                         height: 48,
                         decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.9),
+                          color: cardColor.withAlpha(24),
                           shape: BoxShape.circle,
                           boxShadow: [
                             BoxShadow(
@@ -2361,7 +2139,7 @@ class _ImprovedDashboardScreenState extends State<ImprovedDashboardScreen> {
                         style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.bold,
-                          color: context.colors.onColor(cardColor),
+                          color: context.colors.textPrimary,
                         ),
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
@@ -2384,8 +2162,11 @@ class _ImprovedDashboardScreenState extends State<ImprovedDashboardScreen> {
 
   Color _getIconColor(Color? bgColor) {
     if (bgColor == null) return context.colors.primary;
-    final luminance = bgColor.computeLuminance();
-    return context.colors.onColor(bgColor);
+    // Keep the department accent legible on the new translucent icon tile.
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return HSLColor.fromColor(bgColor)
+        .withLightness(dark ? 0.75 : 0.30)
+        .toColor();
   }
 
   Widget _buildRecentActivitiesSection() {
@@ -2471,13 +2252,7 @@ class _ImprovedDashboardScreenState extends State<ImprovedDashboardScreen> {
               return Container(
                 margin: const EdgeInsets.only(bottom: 12),
                 padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: Theme.of(context).cardColor,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: Theme.of(context).dividerColor,
-                  ),
-                ),
+                decoration: _dashboardCardDecoration(accent: _cardMint),
                 child: Row(
                   children: [
                     Container(

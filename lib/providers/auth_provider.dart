@@ -24,6 +24,19 @@ class AuthProvider with ChangeNotifier {
   bool get isAdmin => _user?.isAdmin ?? false;
   bool get rememberMe => _rememberMe;
 
+  /// Firebase retains the linked Google profile across restored sessions.
+  String? get googlePhotoUrl {
+    final account = _authService.currentUser;
+    if (account == null || account.uid != _user?.uid) return null;
+    for (final profile in account.providerData) {
+      if (profile.providerId == 'google.com') {
+        final url = profile.photoURL;
+        return url == null || url.trim().isEmpty ? account.photoURL : url;
+      }
+    }
+    return null;
+  }
+
   AuthProvider() {
     _initializeAuth();
   }

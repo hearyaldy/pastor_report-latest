@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:pastor_report/widgets/blended_bottom_navigation.dart';
+import 'package:pastor_report/widgets/auto_hide_navigation_scaffold.dart';
 import 'package:provider/provider.dart';
 import 'package:pastor_report/providers/auth_provider.dart';
 import 'package:pastor_report/providers/mission_license_provider.dart';
@@ -256,6 +258,10 @@ class _MainScreenState extends State<MainScreen> {
       child: Consumer<AuthProvider>(
         builder: (context, authProvider, _) {
           final user = authProvider.user;
+          // Account review is a standalone step without app navigation.
+          if (_isPendingApproval(user)) {
+            return const PendingApprovalScreen();
+          }
           _syncLicenseListener(user?.mission);
           final screens = _buildScreens(authProvider);
           final safeIndex = _currentIndex.clamp(0, screens.length - 1);
@@ -311,63 +317,19 @@ class _MainScreenState extends State<MainScreen> {
             profileItem,
           ];
 
-          // Rail destinations mirror nav items
-          final railDestinations = [
-            const NavigationRailDestination(
-              icon: Icon(Icons.dashboard_outlined),
-              selectedIcon: Icon(Icons.dashboard),
-              label: Text('Dashboard'),
-            ),
-            if (_hasMissionTab(user) || _hasDistrictTab(user))
-              NavigationRailDestination(
-                icon: isDistrictPastor
-                    ? const Icon(Icons.location_city_outlined)
-                    : const Icon(Icons.business_outlined),
-                selectedIcon: isDistrictPastor
-                    ? const Icon(Icons.location_city)
-                    : const Icon(Icons.business),
-                label: Text(isDistrictPastor ? 'My District' : 'My Mission'),
-              ),
-            if (_hasSpecialTab(user))
-              NavigationRailDestination(
-                icon: user?.userRole == UserRole.churchTreasurer
-                    ? const Icon(Icons.receipt_long_outlined)
-                    : user?.userRole == UserRole.districtPastor
-                        ? const Icon(Icons.description_outlined)
-                        : const Icon(Icons.admin_panel_settings_outlined),
-                selectedIcon: user?.userRole == UserRole.churchTreasurer
-                    ? const Icon(Icons.receipt_long)
-                    : user?.userRole == UserRole.districtPastor
-                        ? const Icon(Icons.description)
-                        : const Icon(Icons.admin_panel_settings),
-                label: Text(user?.userRole == UserRole.churchTreasurer
-                    ? 'Ledger'
-                    : user?.userRole == UserRole.districtPastor
-                        ? 'Reports'
-                        : 'Admin'),
-              ),
-            const NavigationRailDestination(
-              icon: Icon(Icons.person_outline),
-              selectedIcon: Icon(Icons.person),
-              label: Text('Profile'),
-            ),
-          ];
-
           return LayoutBuilder(
             builder: (context, constraints) {
               if (constraints.maxWidth > 1024) {
                 return Row(
                   children: [
                     SizedBox(
-                      width: 250,
-                      child: NavigationRail(
-                        selectedIndex: safeIndex,
-                        onDestinationSelected: _onTabTapped,
-                        labelType: NavigationRailLabelType.all,
-                        destinations: railDestinations,
+                      width: 112,
+                      child: BlendedNavigationRail(
+                        currentIndex: safeIndex,
+                        onTap: _onTabTapped,
+                        items: navItems,
                       ),
                     ),
-                    const VerticalDivider(width: 1),
                     Expanded(
                       child: IndexedStack(
                         index: safeIndex,
@@ -377,19 +339,15 @@ class _MainScreenState extends State<MainScreen> {
                   ],
                 );
               } else {
-                return Scaffold(
+                return AutoHideNavigationScaffold(
+                  selectedItem: safeIndex,
                   body: IndexedStack(
                     index: safeIndex,
                     children: screens,
                   ),
-                  bottomNavigationBar: BottomNavigationBar(
+                  navigation: BlendedBottomNavigation(
                     currentIndex: safeIndex,
                     onTap: _onTabTapped,
-                    type: BottomNavigationBarType.fixed,
-                    selectedItemColor: AppTheme.primary,
-                    unselectedItemColor: AppTheme.textSecondary,
-                    selectedFontSize: 12,
-                    unselectedFontSize: 12,
                     items: navItems,
                   ),
                 );
