@@ -11,6 +11,10 @@ class Activity {
   final String? location; // Location/destination
   final DateTime createdAt;
   final DateTime? updatedAt;
+  final String? userId;
+  final String? userName; // who submitted this, for mission-wide report lists
+  final String? missionId;
+  final String? districtId;
 
   Activity({
     required this.id,
@@ -21,6 +25,10 @@ class Activity {
     this.location,
     required this.createdAt,
     this.updatedAt,
+    this.userId,
+    this.userName,
+    this.missionId,
+    this.districtId,
   });
 
   /// Create Activity from JSON
@@ -43,6 +51,10 @@ class Activity {
       createdAt: parseDateTime(json['createdAt']),
       updatedAt:
           json['updatedAt'] != null ? parseDateTime(json['updatedAt']) : null,
+      userId: json['userId'] as String?,
+      userName: json['userName'] as String?,
+      missionId: json['missionId'] as String?,
+      districtId: json['districtId'] as String?,
     );
   }
 
@@ -57,6 +69,10 @@ class Activity {
       'location': location,
       'createdAt': createdAt.toIso8601String(),
       'updatedAt': updatedAt?.toIso8601String(),
+      if (userId != null) 'userId': userId,
+      if (userName != null) 'userName': userName,
+      if (missionId != null) 'missionId': missionId,
+      if (districtId != null) 'districtId': districtId,
     };
   }
 
@@ -70,6 +86,10 @@ class Activity {
     String? location,
     DateTime? createdAt,
     DateTime? updatedAt,
+    String? userId,
+    String? userName,
+    String? missionId,
+    String? districtId,
   }) {
     return Activity(
       id: id ?? this.id,
@@ -80,6 +100,10 @@ class Activity {
       location: location ?? this.location,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
+      userId: userId ?? this.userId,
+      userName: userName ?? this.userName,
+      missionId: missionId ?? this.missionId,
+      districtId: districtId ?? this.districtId,
     );
   }
 

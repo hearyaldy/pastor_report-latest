@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import 'package:pastor_report/models/region_model.dart';
 import 'package:pastor_report/models/mission_model.dart';
+import 'package:pastor_report/providers/auth_provider.dart';
 import 'package:pastor_report/services/region_service.dart';
 import 'package:pastor_report/services/mission_service.dart';
 import 'package:uuid/uuid.dart';
@@ -263,6 +265,34 @@ class _RegionManagementScreenState extends State<RegionManagementScreen> {
     // Initialize selected mission from widget on first build
     _selectedMissionId ??= widget.missionId;
     _selectedMissionName ??= widget.missionName;
+
+    // Mission Admin (and anyone else below Admin) is locked to the mission
+    // they were pushed in with — only Admin/SuperAdmin may switch missions
+    // here. Without this check, a Mission Admin could browse any other
+    // mission's regions through this dropdown.
+    final canSwitchMission =
+        context.read<AuthProvider>().user?.canManageMissions() ?? false;
+    if (!canSwitchMission) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+        decoration: BoxDecoration(
+          color: Theme.of(context).colorScheme.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Row(
+          children: [
+            Icon(Icons.business, color: Theme.of(context).colorScheme.primary),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                _selectedMissionName ?? widget.missionName,
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
 
     return StreamBuilder<List<Mission>>(
       stream: _missionService.getMissionsStream(),

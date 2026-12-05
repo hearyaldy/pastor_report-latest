@@ -1,3 +1,5 @@
+import 'package:pastor_report/widgets/navigation_page_design.dart';
+import 'package:pastor_report/widgets/statistic_card.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
@@ -73,8 +75,9 @@ class _MyMinistryScreenState extends State<MyMinistryScreen>
       // Load user's region if they have one
       if (user?.region != null && user!.region!.isNotEmpty) {
         try {
-          final region =
-              await RegionService.instance.getRegionById(user.region!);
+          final region = await RegionService.instance.getRegionById(
+            user.region!,
+          );
           if (region != null) {
             regionNames[region.id] = region.name;
           }
@@ -86,8 +89,9 @@ class _MyMinistryScreenState extends State<MyMinistryScreen>
       // Load user's district if they have one
       if (user?.district != null && user!.district!.isNotEmpty) {
         try {
-          final district =
-              await DistrictService.instance.getDistrictById(user.district!);
+          final district = await DistrictService.instance.getDistrictById(
+            user.district!,
+          );
           if (district != null) {
             districtNames[district.id] = district.name;
           }
@@ -99,8 +103,9 @@ class _MyMinistryScreenState extends State<MyMinistryScreen>
       // For super admin, load a few more for reference, but still not all
       if (user?.userRole == UserRole.superAdmin && user?.mission != null) {
         try {
-          final regions =
-              await RegionService.instance.getRegionsByMission(user!.mission!);
+          final regions = await RegionService.instance.getRegionsByMission(
+            user!.mission!,
+          );
           for (var region in regions) {
             regionNames[region.id] = region.name;
           }
@@ -142,8 +147,9 @@ class _MyMinistryScreenState extends State<MyMinistryScreen>
       } else if (user?.mission != null && user!.mission!.isNotEmpty) {
         // For regular users, only load their specific mission
         try {
-          final userMission =
-              await MissionService.instance.getMissionByID(user.mission!);
+          final userMission = await MissionService.instance.getMissionByID(
+            user.mission!,
+          );
           if (userMission != null && mounted) {
             setState(() {
               _missions = [userMission]; // Store as list for compatibility
@@ -229,7 +235,11 @@ class _MyMinistryScreenState extends State<MyMinistryScreen>
   }
 
   Widget _buildChip(
-      String label, IconData icon, Color backgroundColor, Color textColor) {
+    String label,
+    IconData icon,
+    Color backgroundColor,
+    Color textColor,
+  ) {
     return Container(
       constraints: const BoxConstraints(maxWidth: 200), // Limit chip width
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -265,10 +275,7 @@ class _MyMinistryScreenState extends State<MyMinistryScreen>
     // Try to find mission name from loaded missions
     final mission = _missions.firstWhere(
       (m) => m.id == missionId,
-      orElse: () => Mission(
-        id: missionId,
-        name: missionId,
-      ),
+      orElse: () => Mission(id: missionId, name: missionId),
     );
     return mission.name;
   }
@@ -305,25 +312,31 @@ class _MyMinistryScreenState extends State<MyMinistryScreen>
         if (userModel.district != null && userModel.district!.isNotEmpty) {
           try {
             print(
-                'MyMinistryScreen: Loading churches by district: ${userModel.district}');
-            churches = await ChurchService.instance
-                .getChurchesByDistrict(userModel.district!);
+              'MyMinistryScreen: Loading churches by district: ${userModel.district}',
+            );
+            churches = await ChurchService.instance.getChurchesByDistrict(
+              userModel.district!,
+            );
             print(
-                'MyMinistryScreen: Found ${churches.length} churches by district');
+              'MyMinistryScreen: Found ${churches.length} churches by district',
+            );
 
             // Debug: If no churches found, this is expected if no churches exist in this district
             if (churches.isEmpty) {
               print(
-                  'MyMinistryScreen: No churches found for district ${userModel.district}, this is expected if no churches exist in this district');
+                'MyMinistryScreen: No churches found for district ${userModel.district}, this is expected if no churches exist in this district',
+              );
 
               // Fallback: Also show churches created by this user
               print(
-                  'MyMinistryScreen: Falling back to user-created churches for userId: $userId');
+                'MyMinistryScreen: Falling back to user-created churches for userId: $userId',
+              );
               try {
-                final userChurches =
-                    await ChurchService.instance.getUserChurches(userId);
+                final userChurches = await ChurchService.instance
+                    .getUserChurches(userId);
                 print(
-                    'MyMinistryScreen: Found ${userChurches.length} user-created churches');
+                  'MyMinistryScreen: Found ${userChurches.length} user-created churches',
+                );
                 churches.addAll(userChurches);
               } catch (e) {
                 print('Error loading user churches as fallback: $e');
@@ -338,11 +351,14 @@ class _MyMinistryScreenState extends State<MyMinistryScreen>
         else if (userModel.region != null && userModel.region!.isNotEmpty) {
           try {
             print(
-                'MyMinistryScreen: Loading churches by region: ${userModel.region}');
-            churches = await ChurchService.instance
-                .getChurchesByRegion(userModel.region!);
+              'MyMinistryScreen: Loading churches by region: ${userModel.region}',
+            );
+            churches = await ChurchService.instance.getChurchesByRegion(
+              userModel.region!,
+            );
             print(
-                'MyMinistryScreen: Found ${churches.length} churches by region');
+              'MyMinistryScreen: Found ${churches.length} churches by region',
+            );
           } catch (e) {
             print('Error loading churches by region: $e');
             churches = [];
@@ -354,20 +370,23 @@ class _MyMinistryScreenState extends State<MyMinistryScreen>
             print('MyMinistryScreen: Loading churches for super admin');
             // Use the user's assigned mission if available
             if (userModel.mission != null && userModel.mission!.isNotEmpty) {
-              churches = await ChurchService.instance
-                  .getChurchesByMission(userModel.mission!);
+              churches = await ChurchService.instance.getChurchesByMission(
+                userModel.mission!,
+              );
             } else {
               // Default to first mission or get all churches
               if (_missions.isNotEmpty) {
-                churches = await ChurchService.instance
-                    .getChurchesByMission(_missions[0].id);
+                churches = await ChurchService.instance.getChurchesByMission(
+                  _missions[0].id,
+                );
               } else {
                 // Get all churches if no missions are available
                 churches = await ChurchService.instance.getAllChurches();
               }
             }
             print(
-                'MyMinistryScreen: Found ${churches.length} churches for super admin');
+              'MyMinistryScreen: Found ${churches.length} churches for super admin',
+            );
           } catch (e) {
             print('Error loading churches by mission: $e');
             churches = [];
@@ -377,15 +396,17 @@ class _MyMinistryScreenState extends State<MyMinistryScreen>
         else if (userId.isNotEmpty) {
           try {
             print(
-                'MyMinistryScreen: Loading user churches for userId: $userId');
+              'MyMinistryScreen: Loading user churches for userId: $userId',
+            );
             // Try Firebase first
             churches = await ChurchService.instance.getUserChurches(userId);
             print('MyMinistryScreen: Found ${churches.length} user churches');
           } catch (e) {
             print('Error loading churches from Firebase: $e');
             // Fall back to local storage
-            churches =
-                await ChurchStorageService.instance.getUserChurches(userId);
+            churches = await ChurchStorageService.instance.getUserChurches(
+              userId,
+            );
           }
         }
 
@@ -512,10 +533,7 @@ class _MyMinistryScreenState extends State<MyMinistryScreen>
                         gradient: LinearGradient(
                           begin: Alignment.topLeft,
                           end: Alignment.bottomRight,
-                          colors: [
-                            roleColor.withValues(alpha: 0.8),
-                            roleColor,
-                          ],
+                          colors: [roleColor.withValues(alpha: 0.8), roleColor],
                         ),
                         shape: BoxShape.circle,
                       ),
@@ -545,8 +563,8 @@ class _MyMinistryScreenState extends State<MyMinistryScreen>
                             staff.email.isNotEmpty
                                 ? staff.email
                                 : (staff.phone.isNotEmpty
-                                    ? staff.phone
-                                    : "No contact info"),
+                                      ? staff.phone
+                                      : "No contact info"),
                             style: TextStyle(
                               fontSize: 13,
                               color: context.colors.textSecondary,
@@ -569,11 +587,13 @@ class _MyMinistryScreenState extends State<MyMinistryScreen>
                                 _getMissionName(staff.mission),
                                 Icons.business,
                                 context.colors.adaptive(
-                                    light: Colors.blue.shade100,
-                                    dark: Colors.blue.shade900),
+                                  light: Colors.blue.shade100,
+                                  dark: Colors.blue.shade900,
+                                ),
                                 context.colors.adaptive(
-                                    light: Colors.blue.shade700,
-                                    dark: Colors.blue.shade300),
+                                  light: Colors.blue.shade700,
+                                  dark: Colors.blue.shade300,
+                                ),
                               ),
                               if (staff.department != null &&
                                   staff.department!.isNotEmpty)
@@ -581,11 +601,13 @@ class _MyMinistryScreenState extends State<MyMinistryScreen>
                                   staff.department!,
                                   Icons.groups,
                                   context.colors.adaptive(
-                                      light: Colors.teal.shade100,
-                                      dark: Colors.teal.shade900),
+                                    light: Colors.teal.shade100,
+                                    dark: Colors.teal.shade900,
+                                  ),
                                   context.colors.adaptive(
-                                      light: Colors.teal.shade700,
-                                      dark: Colors.teal.shade300),
+                                    light: Colors.teal.shade700,
+                                    dark: Colors.teal.shade300,
+                                  ),
                                 ),
                             ],
                           ),
@@ -635,22 +657,20 @@ class _MyMinistryScreenState extends State<MyMinistryScreen>
     return Scaffold(
       body: WebWrapper(
         child: _isLoading
-          ? const Center(child: CircularProgressIndicator())
-          : NestedScrollView(
-              headerSliverBuilder: (context, innerBoxIsScrolled) {
-                return [
-                  _buildModernAppBar(),
-                ];
-              },
-              body: TabBarView(
-                controller: _tabController,
-                children: [
-                  _buildChurchesTab(),
-                  _buildTeamTab(),
-                  _buildResourcesTab(),
-                ],
+            ? const Center(child: CircularProgressIndicator())
+            : NestedScrollView(
+                headerSliverBuilder: (context, innerBoxIsScrolled) {
+                  return [_buildModernAppBar()];
+                },
+                body: TabBarView(
+                  controller: _tabController,
+                  children: [
+                    _buildChurchesTab(),
+                    _buildTeamTab(),
+                    _buildResourcesTab(),
+                  ],
+                ),
               ),
-            ),
       ),
     );
   }
@@ -678,10 +698,7 @@ class _MyMinistryScreenState extends State<MyMinistryScreen>
             gradient: LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
-              colors: [
-                context.colors.primary,
-                context.colors.primaryDark,
-              ],
+              colors: [context.colors.primary, context.colors.primaryDark],
             ),
           ),
           child: Stack(
@@ -736,8 +753,9 @@ class _MyMinistryScreenState extends State<MyMinistryScreen>
             child: TabBar(
               controller: _tabController,
               labelColor: context.colors.onPrimary,
-              unselectedLabelColor:
-                  context.colors.onPrimary.withValues(alpha: 0.6),
+              unselectedLabelColor: context.colors.onPrimary.withValues(
+                alpha: 0.6,
+              ),
               labelStyle: const TextStyle(
                 fontSize: 11,
                 fontWeight: FontWeight.bold,
@@ -759,8 +777,10 @@ class _MyMinistryScreenState extends State<MyMinistryScreen>
                 ],
               ),
               indicatorSize: TabBarIndicatorSize.tab,
-              indicatorPadding:
-                  const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+              indicatorPadding: const EdgeInsets.symmetric(
+                horizontal: 4,
+                vertical: 4,
+              ),
               dividerColor: Colors.transparent,
               tabs: const [
                 Tab(
@@ -796,8 +816,10 @@ class _MyMinistryScreenState extends State<MyMinistryScreen>
             const SizedBox(height: 16),
             Text(
               'No churches added yet',
-              style:
-                  TextStyle(fontSize: 16, color: context.colors.emptyStateText),
+              style: TextStyle(
+                fontSize: 16,
+                color: context.colors.emptyStateText,
+              ),
             ),
             const SizedBox(height: 8),
             // Removed add action; data is managed via Admin Dashboard
@@ -810,20 +832,22 @@ class _MyMinistryScreenState extends State<MyMinistryScreen>
     var filteredChurches = _churches;
     if (_churchSearchQuery.isNotEmpty) {
       filteredChurches = _churches
-          .where((c) =>
-              c.churchName
-                  .toLowerCase()
-                  .contains(_churchSearchQuery.toLowerCase()) ||
-              c.elderName
-                  .toLowerCase()
-                  .contains(_churchSearchQuery.toLowerCase()) ||
-              c.status.displayName
-                  .toLowerCase()
-                  .contains(_churchSearchQuery.toLowerCase()) ||
-              (c.address
-                      ?.toLowerCase()
-                      .contains(_churchSearchQuery.toLowerCase()) ??
-                  false))
+          .where(
+            (c) =>
+                c.churchName.toLowerCase().contains(
+                  _churchSearchQuery.toLowerCase(),
+                ) ||
+                c.elderName.toLowerCase().contains(
+                  _churchSearchQuery.toLowerCase(),
+                ) ||
+                c.status.displayName.toLowerCase().contains(
+                  _churchSearchQuery.toLowerCase(),
+                ) ||
+                (c.address?.toLowerCase().contains(
+                      _churchSearchQuery.toLowerCase(),
+                    ) ??
+                    false),
+          )
           .toList();
     }
 
@@ -831,9 +855,9 @@ class _MyMinistryScreenState extends State<MyMinistryScreen>
     filteredChurches.sort((a, b) {
       switch (_churchSortBy) {
         case 'name':
-          return a.churchName
-              .toLowerCase()
-              .compareTo(b.churchName.toLowerCase());
+          return a.churchName.toLowerCase().compareTo(
+            b.churchName.toLowerCase(),
+          );
         case 'elder':
           return a.elderName.toLowerCase().compareTo(b.elderName.toLowerCase());
         case 'status':
@@ -847,12 +871,15 @@ class _MyMinistryScreenState extends State<MyMinistryScreen>
 
     // Calculate statistics
     final totalChurches = _churches.length;
-    final churches =
-        _churches.where((c) => c.status == ChurchStatus.organizedChurch).length;
-    final companies =
-        _churches.where((c) => c.status == ChurchStatus.company).length;
-    final branches =
-        _churches.where((c) => c.status == ChurchStatus.group).length;
+    final churches = _churches
+        .where((c) => c.status == ChurchStatus.organizedChurch)
+        .length;
+    final companies = _churches
+        .where((c) => c.status == ChurchStatus.company)
+        .length;
+    final branches = _churches
+        .where((c) => c.status == ChurchStatus.group)
+        .length;
     final totalMembers = _churches
         .where((c) => c.memberCount != null)
         .fold<int>(0, (sum, c) => sum + (c.memberCount ?? 0));
@@ -862,19 +889,20 @@ class _MyMinistryScreenState extends State<MyMinistryScreen>
     final pastorUser = authProvider.user;
     final String pastorRegionName =
         pastorUser?.region != null && pastorUser!.region!.isNotEmpty
-            ? _getRegionName(pastorUser.region)
-            : 'Not assigned';
+        ? _getRegionName(pastorUser.region)
+        : 'Not assigned';
     final String pastorDistrictName =
         pastorUser?.district != null && pastorUser!.district!.isNotEmpty
-            ? _getDistrictName(pastorUser.district)
-            : 'Not assigned';
+        ? _getDistrictName(pastorUser.district)
+        : 'Not assigned';
 
     // Use constraints to center the content with max width
     return LayoutBuilder(
       builder: (context, constraints) {
         // Center the content with a maximum width
-        final contentWidth =
-            constraints.maxWidth > 800 ? 800.0 : constraints.maxWidth;
+        final contentWidth = constraints.maxWidth > 800
+            ? 800.0
+            : constraints.maxWidth;
         return Container(
           alignment: Alignment.topCenter,
           child: SizedBox(
@@ -933,17 +961,22 @@ class _MyMinistryScreenState extends State<MyMinistryScreen>
                             value: 'name',
                             child: Row(
                               children: [
-                                Icon(Icons.church,
-                                    size: 20,
-                                    color: _churchSortBy == 'name'
-                                        ? context.colors.primary
-                                        : context.colors.iconSecondary),
+                                Icon(
+                                  Icons.church,
+                                  size: 20,
+                                  color: _churchSortBy == 'name'
+                                      ? context.colors.primary
+                                      : context.colors.iconSecondary,
+                                ),
                                 const SizedBox(width: 8),
-                                Text('Church Name',
-                                    style: TextStyle(
-                                        fontWeight: _churchSortBy == 'name'
-                                            ? FontWeight.bold
-                                            : FontWeight.normal)),
+                                Text(
+                                  'Church Name',
+                                  style: TextStyle(
+                                    fontWeight: _churchSortBy == 'name'
+                                        ? FontWeight.bold
+                                        : FontWeight.normal,
+                                  ),
+                                ),
                               ],
                             ),
                           ),
@@ -951,17 +984,22 @@ class _MyMinistryScreenState extends State<MyMinistryScreen>
                             value: 'elder',
                             child: Row(
                               children: [
-                                Icon(Icons.person,
-                                    size: 20,
-                                    color: _churchSortBy == 'elder'
-                                        ? context.colors.primary
-                                        : context.colors.textSecondary),
+                                Icon(
+                                  Icons.person,
+                                  size: 20,
+                                  color: _churchSortBy == 'elder'
+                                      ? context.colors.primary
+                                      : context.colors.textSecondary,
+                                ),
                                 const SizedBox(width: 8),
-                                Text('Elder Name',
-                                    style: TextStyle(
-                                        fontWeight: _churchSortBy == 'elder'
-                                            ? FontWeight.bold
-                                            : FontWeight.normal)),
+                                Text(
+                                  'Elder Name',
+                                  style: TextStyle(
+                                    fontWeight: _churchSortBy == 'elder'
+                                        ? FontWeight.bold
+                                        : FontWeight.normal,
+                                  ),
+                                ),
                               ],
                             ),
                           ),
@@ -969,17 +1007,22 @@ class _MyMinistryScreenState extends State<MyMinistryScreen>
                             value: 'status',
                             child: Row(
                               children: [
-                                Icon(Icons.label,
-                                    size: 20,
-                                    color: _churchSortBy == 'status'
-                                        ? context.colors.primary
-                                        : context.colors.textSecondary),
+                                Icon(
+                                  Icons.label,
+                                  size: 20,
+                                  color: _churchSortBy == 'status'
+                                      ? context.colors.primary
+                                      : context.colors.textSecondary,
+                                ),
                                 const SizedBox(width: 8),
-                                Text('Status',
-                                    style: TextStyle(
-                                        fontWeight: _churchSortBy == 'status'
-                                            ? FontWeight.bold
-                                            : FontWeight.normal)),
+                                Text(
+                                  'Status',
+                                  style: TextStyle(
+                                    fontWeight: _churchSortBy == 'status'
+                                        ? FontWeight.bold
+                                        : FontWeight.normal,
+                                  ),
+                                ),
                               ],
                             ),
                           ),
@@ -987,17 +1030,22 @@ class _MyMinistryScreenState extends State<MyMinistryScreen>
                             value: 'members',
                             child: Row(
                               children: [
-                                Icon(Icons.people,
-                                    size: 20,
-                                    color: _churchSortBy == 'members'
-                                        ? context.colors.primary
-                                        : context.colors.textSecondary),
+                                Icon(
+                                  Icons.people,
+                                  size: 20,
+                                  color: _churchSortBy == 'members'
+                                      ? context.colors.primary
+                                      : context.colors.textSecondary,
+                                ),
                                 const SizedBox(width: 8),
-                                Text('Members',
-                                    style: TextStyle(
-                                        fontWeight: _churchSortBy == 'members'
-                                            ? FontWeight.bold
-                                            : FontWeight.normal)),
+                                Text(
+                                  'Members',
+                                  style: TextStyle(
+                                    fontWeight: _churchSortBy == 'members'
+                                        ? FontWeight.bold
+                                        : FontWeight.normal,
+                                  ),
+                                ),
                               ],
                             ),
                           ),
@@ -1016,14 +1064,17 @@ class _MyMinistryScreenState extends State<MyMinistryScreen>
                   },
                   child: Container(
                     padding: const EdgeInsets.symmetric(
-                        horizontal: 16, vertical: 12),
+                      horizontal: 16,
+                      vertical: 12,
+                    ),
                     decoration: BoxDecoration(
                       color: context.colors.surface,
                       borderRadius: BorderRadius.circular(12),
                       boxShadow: [
                         BoxShadow(
-                          color:
-                              context.colors.shadowColor.withValues(alpha: 0.1),
+                          color: context.colors.shadowColor.withValues(
+                            alpha: 0.1,
+                          ),
                           spreadRadius: 1,
                           blurRadius: 3,
                           offset: const Offset(0, 1),
@@ -1035,12 +1086,15 @@ class _MyMinistryScreenState extends State<MyMinistryScreen>
                         Container(
                           padding: const EdgeInsets.all(8),
                           decoration: BoxDecoration(
-                            color:
-                                context.colors.primary.withValues(alpha: 0.1),
+                            color: context.colors.primary.withValues(
+                              alpha: 0.1,
+                            ),
                             shape: BoxShape.circle,
                           ),
-                          child: Icon(Icons.analytics,
-                              color: context.colors.primary),
+                          child: Icon(
+                            Icons.analytics,
+                            color: context.colors.primary,
+                          ),
                         ),
                         const SizedBox(width: 12),
                         Text(
@@ -1071,7 +1125,9 @@ class _MyMinistryScreenState extends State<MyMinistryScreen>
                   child: _isStatsExpanded
                       ? Container(
                           padding: const EdgeInsets.symmetric(
-                              horizontal: 16, vertical: 8),
+                            horizontal: 16,
+                            vertical: 8,
+                          ),
                           decoration: BoxDecoration(
                             color: context.colors.surface,
                             borderRadius: BorderRadius.circular(12),
@@ -1079,42 +1135,33 @@ class _MyMinistryScreenState extends State<MyMinistryScreen>
                           child: Column(
                             children: [
                               // Statistics Row
-                              Row(
+                              ResponsiveCardGrid(
+                                minCardWidth: 130,
+                                maxColumns: 4,
                                 children: [
-                                  Expanded(
-                                    child: _buildCompactStatCard(
-                                      icon: Icons.church,
-                                      label: 'Total',
-                                      value: '$totalChurches',
-                                      color: context.colors.primary,
-                                    ),
+                                  _buildCompactStatCard(
+                                    icon: Icons.church,
+                                    label: 'Total',
+                                    value: '$totalChurches',
+                                    color: context.colors.primary,
                                   ),
-                                  const SizedBox(width: 6),
-                                  Expanded(
-                                    child: _buildCompactStatCard(
-                                      icon: Icons.check_circle,
-                                      label: 'Church',
-                                      value: '$churches',
-                                      color: Colors.blue,
-                                    ),
+                                  _buildCompactStatCard(
+                                    icon: Icons.check_circle,
+                                    label: 'Church',
+                                    value: '$churches',
+                                    color: Colors.blue,
                                   ),
-                                  const SizedBox(width: 6),
-                                  Expanded(
-                                    child: _buildCompactStatCard(
-                                      icon: Icons.groups,
-                                      label: 'Company',
-                                      value: '$companies',
-                                      color: Colors.orange,
-                                    ),
+                                  _buildCompactStatCard(
+                                    icon: Icons.groups,
+                                    label: 'Company',
+                                    value: '$companies',
+                                    color: Colors.orange,
                                   ),
-                                  const SizedBox(width: 6),
-                                  Expanded(
-                                    child: _buildCompactStatCard(
-                                      icon: Icons.location_on,
-                                      label: 'Branch',
-                                      value: '$branches',
-                                      color: Colors.green,
-                                    ),
+                                  _buildCompactStatCard(
+                                    icon: Icons.location_on,
+                                    label: 'Branch',
+                                    value: '$branches',
+                                    color: Colors.green,
                                   ),
                                 ],
                               ),
@@ -1146,12 +1193,16 @@ class _MyMinistryScreenState extends State<MyMinistryScreen>
                                         Container(
                                           padding: const EdgeInsets.all(8),
                                           decoration: BoxDecoration(
-                                            color: Colors.blue
-                                                .withValues(alpha: 0.2),
+                                            color: Colors.blue.withValues(
+                                              alpha: 0.2,
+                                            ),
                                             shape: BoxShape.circle,
                                           ),
-                                          child: const Icon(Icons.person,
-                                              color: Colors.blue, size: 20),
+                                          child: const Icon(
+                                            Icons.person,
+                                            color: Colors.blue,
+                                            size: 20,
+                                          ),
                                         ),
                                         const SizedBox(width: 12),
                                         const Text(
@@ -1167,8 +1218,11 @@ class _MyMinistryScreenState extends State<MyMinistryScreen>
                                     const SizedBox(height: 12),
                                     Row(
                                       children: [
-                                        const Icon(Icons.map,
-                                            size: 18, color: Colors.grey),
+                                        const Icon(
+                                          Icons.map,
+                                          size: 18,
+                                          color: Colors.grey,
+                                        ),
                                         const SizedBox(width: 8),
                                         const Text(
                                           'Region: ',
@@ -1191,8 +1245,11 @@ class _MyMinistryScreenState extends State<MyMinistryScreen>
                                     const SizedBox(height: 4),
                                     Row(
                                       children: [
-                                        const Icon(Icons.location_city,
-                                            size: 18, color: Colors.grey),
+                                        const Icon(
+                                          Icons.location_city,
+                                          size: 18,
+                                          color: Colors.grey,
+                                        ),
                                         const SizedBox(width: 8),
                                         const Text(
                                           'District: ',
@@ -1221,22 +1278,27 @@ class _MyMinistryScreenState extends State<MyMinistryScreen>
                                 Container(
                                   margin: const EdgeInsets.only(top: 8),
                                   padding: const EdgeInsets.symmetric(
-                                      vertical: 12, horizontal: 16),
+                                    vertical: 12,
+                                    horizontal: 16,
+                                  ),
                                   decoration: BoxDecoration(
                                     gradient: LinearGradient(
                                       colors: [
-                                        context.colors.primary
-                                            .withValues(alpha: 0.15),
-                                        context.colors.primary
-                                            .withValues(alpha: 0.05),
+                                        context.colors.primary.withValues(
+                                          alpha: 0.15,
+                                        ),
+                                        context.colors.primary.withValues(
+                                          alpha: 0.05,
+                                        ),
                                       ],
                                       begin: Alignment.centerLeft,
                                       end: Alignment.centerRight,
                                     ),
                                     borderRadius: BorderRadius.circular(12),
                                     border: Border.all(
-                                      color: context.colors.primary
-                                          .withValues(alpha: 0.3),
+                                      color: context.colors.primary.withValues(
+                                        alpha: 0.3,
+                                      ),
                                       width: 1.5,
                                     ),
                                   ),
@@ -1250,9 +1312,11 @@ class _MyMinistryScreenState extends State<MyMinistryScreen>
                                               .withValues(alpha: 0.2),
                                           shape: BoxShape.circle,
                                         ),
-                                        child: Icon(Icons.people,
-                                            color: context.colors.primary,
-                                            size: 20),
+                                        child: Icon(
+                                          Icons.people,
+                                          color: context.colors.primary,
+                                          size: 20,
+                                        ),
                                       ),
                                       const SizedBox(width: 12),
                                       Text(
@@ -1284,8 +1348,10 @@ class _MyMinistryScreenState extends State<MyMinistryScreen>
                 // Results count
                 if (_churchSearchQuery.isNotEmpty)
                   Padding(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 8,
+                    ),
                     child: Text(
                       'Found ${filteredChurches.length} of $totalChurches churches',
                       style: TextStyle(
@@ -1303,13 +1369,18 @@ class _MyMinistryScreenState extends State<MyMinistryScreen>
                           child: Column(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              Icon(Icons.search_off,
-                                  size: 60, color: Colors.grey.shade300),
+                              Icon(
+                                Icons.search_off,
+                                size: 60,
+                                color: Colors.grey.shade300,
+                              ),
                               const SizedBox(height: 16),
                               Text(
                                 'No churches found matching "$_churchSearchQuery"',
                                 style: TextStyle(
-                                    fontSize: 16, color: Colors.grey.shade600),
+                                  fontSize: 16,
+                                  color: Colors.grey.shade600,
+                                ),
                               ),
                             ],
                           ),
@@ -1328,14 +1399,16 @@ class _MyMinistryScreenState extends State<MyMinistryScreen>
                                   color: context.colors.surface,
                                   borderRadius: BorderRadius.circular(16),
                                   border: Border.all(
-                                    color: context.colors.primary
-                                        .withValues(alpha: 0.25),
+                                    color: context.colors.primary.withValues(
+                                      alpha: 0.25,
+                                    ),
                                     width: 1.2,
                                   ),
                                   boxShadow: [
                                     BoxShadow(
-                                      color: context.colors.primary
-                                          .withValues(alpha: 0.08),
+                                      color: context.colors.primary.withValues(
+                                        alpha: 0.08,
+                                      ),
                                       blurRadius: 10,
                                       offset: const Offset(0, 2),
                                     ),
@@ -1350,8 +1423,9 @@ class _MyMinistryScreenState extends State<MyMinistryScreen>
                                       Row(
                                         children: [
                                           CircleAvatar(
-                                            backgroundColor:
-                                                _getStatusColor(church.status),
+                                            backgroundColor: _getStatusColor(
+                                              church.status,
+                                            ),
                                             child: const Icon(
                                               Icons.church,
                                               color: Colors.white,
@@ -1367,9 +1441,9 @@ class _MyMinistryScreenState extends State<MyMinistryScreen>
                                                 Text(
                                                   church.churchName,
                                                   style: const TextStyle(
-                                                      fontWeight:
-                                                          FontWeight.bold,
-                                                      fontSize: 16),
+                                                    fontWeight: FontWeight.bold,
+                                                    fontSize: 16,
+                                                  ),
                                                   overflow:
                                                       TextOverflow.ellipsis,
                                                 ),
@@ -1377,7 +1451,8 @@ class _MyMinistryScreenState extends State<MyMinistryScreen>
                                                   church.status.displayName,
                                                   style: TextStyle(
                                                     color: _getStatusColor(
-                                                        church.status),
+                                                      church.status,
+                                                    ),
                                                     fontWeight: FontWeight.w600,
                                                     fontSize: 13,
                                                   ),
@@ -1385,8 +1460,10 @@ class _MyMinistryScreenState extends State<MyMinistryScreen>
                                               ],
                                             ),
                                           ),
-                                          const Icon(Icons.chevron_right,
-                                              color: Colors.grey),
+                                          const Icon(
+                                            Icons.chevron_right,
+                                            color: Colors.grey,
+                                          ),
                                         ],
                                       ),
                                       const Divider(height: 20),
@@ -1398,15 +1475,18 @@ class _MyMinistryScreenState extends State<MyMinistryScreen>
                                           Expanded(
                                             child: Row(
                                               children: [
-                                                const Icon(Icons.person,
-                                                    size: 16,
-                                                    color: Colors.grey),
+                                                const Icon(
+                                                  Icons.person,
+                                                  size: 16,
+                                                  color: Colors.grey,
+                                                ),
                                                 const SizedBox(width: 4),
                                                 Expanded(
                                                   child: Text(
                                                     'Elder: ${church.elderName}',
                                                     style: const TextStyle(
-                                                        fontSize: 14),
+                                                      fontSize: 14,
+                                                    ),
                                                     overflow:
                                                         TextOverflow.ellipsis,
                                                   ),
@@ -1418,14 +1498,17 @@ class _MyMinistryScreenState extends State<MyMinistryScreen>
                                           if (church.memberCount != null)
                                             Row(
                                               children: [
-                                                const Icon(Icons.people,
-                                                    size: 16,
-                                                    color: Colors.grey),
+                                                const Icon(
+                                                  Icons.people,
+                                                  size: 16,
+                                                  color: Colors.grey,
+                                                ),
                                                 const SizedBox(width: 4),
                                                 Text(
                                                   '${church.memberCount} members',
                                                   style: const TextStyle(
-                                                      fontSize: 14),
+                                                    fontSize: 14,
+                                                  ),
                                                 ),
                                               ],
                                             ),
@@ -1435,25 +1518,35 @@ class _MyMinistryScreenState extends State<MyMinistryScreen>
                                       // Location information - compact version
                                       Row(
                                         children: [
-                                          const Icon(Icons.location_on,
-                                              size: 16, color: Colors.blue),
+                                          const Icon(
+                                            Icons.location_on,
+                                            size: 16,
+                                            color: Colors.blue,
+                                          ),
                                           const SizedBox(width: 4),
                                           Expanded(
                                             child: Text(
                                               '${_getRegionName(church.regionId)}, ${_getDistrictName(church.districtId)}',
                                               style: const TextStyle(
-                                                  fontSize: 13,
-                                                  color: Colors.grey),
+                                                fontSize: 13,
+                                                color: Colors.grey,
+                                              ),
                                               overflow: TextOverflow.ellipsis,
                                             ),
                                           ),
-                                          const Icon(Icons.touch_app,
-                                              size: 14, color: Colors.grey),
-                                          const Text(' Tap for details',
-                                              style: TextStyle(
-                                                  fontSize: 12,
-                                                  color: Colors.grey,
-                                                  fontStyle: FontStyle.italic)),
+                                          const Icon(
+                                            Icons.touch_app,
+                                            size: 14,
+                                            color: Colors.grey,
+                                          ),
+                                          const Text(
+                                            ' Tap for details',
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              color: Colors.grey,
+                                              fontStyle: FontStyle.italic,
+                                            ),
+                                          ),
                                         ],
                                       ),
                                     ],
@@ -1475,7 +1568,8 @@ class _MyMinistryScreenState extends State<MyMinistryScreen>
   Widget _buildTeamTab() {
     final authProvider = context.watch<AuthProvider>();
     final user = authProvider.user;
-    final isMissionAdmin = user?.userRole == UserRole.missionAdmin ||
+    final isMissionAdmin =
+        user?.userRole == UserRole.missionAdmin ||
         user?.userRole == UserRole.admin ||
         user?.userRole == UserRole.superAdmin;
 
@@ -1513,20 +1607,22 @@ class _MyMinistryScreenState extends State<MyMinistryScreen>
         var filteredStaff = staffList;
         if (_staffSearchQuery.isNotEmpty) {
           filteredStaff = staffList
-              .where((s) =>
-                  s.name
-                      .toLowerCase()
-                      .contains(_staffSearchQuery.toLowerCase()) ||
-                  s.role
-                      .toLowerCase()
-                      .contains(_staffSearchQuery.toLowerCase()) ||
-                  s.mission
-                      .toLowerCase()
-                      .contains(_staffSearchQuery.toLowerCase()) ||
-                  (s.department
-                          ?.toLowerCase()
-                          .contains(_staffSearchQuery.toLowerCase()) ??
-                      false))
+              .where(
+                (s) =>
+                    s.name.toLowerCase().contains(
+                      _staffSearchQuery.toLowerCase(),
+                    ) ||
+                    s.role.toLowerCase().contains(
+                      _staffSearchQuery.toLowerCase(),
+                    ) ||
+                    s.mission.toLowerCase().contains(
+                      _staffSearchQuery.toLowerCase(),
+                    ) ||
+                    (s.department?.toLowerCase().contains(
+                          _staffSearchQuery.toLowerCase(),
+                        ) ??
+                        false),
+              )
               .toList();
         }
 
@@ -1553,8 +1649,9 @@ class _MyMinistryScreenState extends State<MyMinistryScreen>
         return LayoutBuilder(
           builder: (context, constraints) {
             // Center the content with a maximum width
-            final contentWidth =
-                constraints.maxWidth > 800 ? 800.0 : constraints.maxWidth;
+            final contentWidth = constraints.maxWidth > 800
+                ? 800.0
+                : constraints.maxWidth;
             return Container(
               alignment: Alignment.topCenter,
               child: SizedBox(
@@ -1578,7 +1675,8 @@ class _MyMinistryScreenState extends State<MyMinistryScreen>
                                         onPressed: () {
                                           _staffSearchController.clear();
                                           setState(
-                                              () => _staffSearchQuery = '');
+                                            () => _staffSearchQuery = '',
+                                          );
                                         },
                                       )
                                     : null,
@@ -1614,17 +1712,22 @@ class _MyMinistryScreenState extends State<MyMinistryScreen>
                                 value: 'name',
                                 child: Row(
                                   children: [
-                                    Icon(Icons.person,
-                                        size: 20,
-                                        color: _staffSortBy == 'name'
-                                            ? context.colors.primary
-                                            : context.colors.textSecondary),
+                                    Icon(
+                                      Icons.person,
+                                      size: 20,
+                                      color: _staffSortBy == 'name'
+                                          ? context.colors.primary
+                                          : context.colors.textSecondary,
+                                    ),
                                     const SizedBox(width: 8),
-                                    Text('Name',
-                                        style: TextStyle(
-                                            fontWeight: _staffSortBy == 'name'
-                                                ? FontWeight.bold
-                                                : FontWeight.normal)),
+                                    Text(
+                                      'Name',
+                                      style: TextStyle(
+                                        fontWeight: _staffSortBy == 'name'
+                                            ? FontWeight.bold
+                                            : FontWeight.normal,
+                                      ),
+                                    ),
                                   ],
                                 ),
                               ),
@@ -1632,17 +1735,22 @@ class _MyMinistryScreenState extends State<MyMinistryScreen>
                                 value: 'role',
                                 child: Row(
                                   children: [
-                                    Icon(Icons.work,
-                                        size: 20,
-                                        color: _staffSortBy == 'role'
-                                            ? context.colors.primary
-                                            : context.colors.textSecondary),
+                                    Icon(
+                                      Icons.work,
+                                      size: 20,
+                                      color: _staffSortBy == 'role'
+                                          ? context.colors.primary
+                                          : context.colors.textSecondary,
+                                    ),
                                     const SizedBox(width: 8),
-                                    Text('Role',
-                                        style: TextStyle(
-                                            fontWeight: _staffSortBy == 'role'
-                                                ? FontWeight.bold
-                                                : FontWeight.normal)),
+                                    Text(
+                                      'Role',
+                                      style: TextStyle(
+                                        fontWeight: _staffSortBy == 'role'
+                                            ? FontWeight.bold
+                                            : FontWeight.normal,
+                                      ),
+                                    ),
                                   ],
                                 ),
                               ),
@@ -1650,18 +1758,22 @@ class _MyMinistryScreenState extends State<MyMinistryScreen>
                                 value: 'mission',
                                 child: Row(
                                   children: [
-                                    Icon(Icons.church,
-                                        size: 20,
-                                        color: _staffSortBy == 'mission'
-                                            ? context.colors.primary
-                                            : context.colors.textSecondary),
+                                    Icon(
+                                      Icons.church,
+                                      size: 20,
+                                      color: _staffSortBy == 'mission'
+                                          ? context.colors.primary
+                                          : context.colors.textSecondary,
+                                    ),
                                     const SizedBox(width: 8),
-                                    Text('Mission',
-                                        style: TextStyle(
-                                            fontWeight:
-                                                _staffSortBy == 'mission'
-                                                    ? FontWeight.bold
-                                                    : FontWeight.normal)),
+                                    Text(
+                                      'Mission',
+                                      style: TextStyle(
+                                        fontWeight: _staffSortBy == 'mission'
+                                            ? FontWeight.bold
+                                            : FontWeight.normal,
+                                      ),
+                                    ),
                                   ],
                                 ),
                               ),
@@ -1680,7 +1792,9 @@ class _MyMinistryScreenState extends State<MyMinistryScreen>
                       },
                       child: Container(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 16, vertical: 12),
+                          horizontal: 16,
+                          vertical: 12,
+                        ),
                         decoration: BoxDecoration(
                           color: Colors.white,
                           borderRadius: BorderRadius.circular(12),
@@ -1698,12 +1812,15 @@ class _MyMinistryScreenState extends State<MyMinistryScreen>
                             Container(
                               padding: const EdgeInsets.all(8),
                               decoration: BoxDecoration(
-                                color: context.colors.primary
-                                    .withValues(alpha: 0.1),
+                                color: context.colors.primary.withValues(
+                                  alpha: 0.1,
+                                ),
                                 shape: BoxShape.circle,
                               ),
-                              child: Icon(Icons.people,
-                                  color: context.colors.primary),
+                              child: Icon(
+                                Icons.people,
+                                color: context.colors.primary,
+                              ),
                             ),
                             const SizedBox(width: 12),
                             Text(
@@ -1734,38 +1851,34 @@ class _MyMinistryScreenState extends State<MyMinistryScreen>
                       child: _isStaffStatsExpanded
                           ? Container(
                               padding: const EdgeInsets.symmetric(
-                                  horizontal: 16, vertical: 8),
+                                horizontal: 16,
+                                vertical: 8,
+                              ),
                               decoration: BoxDecoration(
                                 color: context.colors.surface,
                                 borderRadius: BorderRadius.circular(12),
                               ),
-                              child: Row(
+                              child: ResponsiveCardGrid(
+                                minCardWidth: 130,
+                                maxColumns: 3,
                                 children: [
-                                  Expanded(
-                                    child: _buildCompactStatCard(
-                                      icon: Icons.people,
-                                      label: 'Staff',
-                                      value: '$totalStaff',
-                                      color: context.colors.primary,
-                                    ),
+                                  _buildCompactStatCard(
+                                    icon: Icons.people,
+                                    label: 'Staff',
+                                    value: '$totalStaff',
+                                    color: context.colors.primary,
                                   ),
-                                  const SizedBox(width: 6),
-                                  Expanded(
-                                    child: _buildCompactStatCard(
-                                      icon: Icons.church,
-                                      label: 'Missions',
-                                      value: '${missions.length}',
-                                      color: Colors.orange,
-                                    ),
+                                  _buildCompactStatCard(
+                                    icon: Icons.church,
+                                    label: 'Missions',
+                                    value: '${missions.length}',
+                                    color: Colors.orange,
                                   ),
-                                  const SizedBox(width: 6),
-                                  Expanded(
-                                    child: _buildCompactStatCard(
-                                      icon: Icons.work,
-                                      label: 'Roles',
-                                      value: '${roles.length}',
-                                      color: Colors.green,
-                                    ),
+                                  _buildCompactStatCard(
+                                    icon: Icons.work,
+                                    label: 'Roles',
+                                    value: '${roles.length}',
+                                    color: Colors.green,
                                   ),
                                 ],
                               ),
@@ -1778,7 +1891,9 @@ class _MyMinistryScreenState extends State<MyMinistryScreen>
                     if (_staffSearchQuery.isNotEmpty)
                       Padding(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 16, vertical: 8),
+                          horizontal: 16,
+                          vertical: 8,
+                        ),
                         child: Text(
                           'Found ${filteredStaff.length} of $totalStaff staff members',
                           style: TextStyle(
@@ -1796,14 +1911,18 @@ class _MyMinistryScreenState extends State<MyMinistryScreen>
                               child: Column(
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
-                                  Icon(Icons.search_off,
-                                      size: 60, color: Colors.grey.shade300),
+                                  Icon(
+                                    Icons.search_off,
+                                    size: 60,
+                                    color: Colors.grey.shade300,
+                                  ),
                                   const SizedBox(height: 16),
                                   Text(
                                     'No staff found matching "$_staffSearchQuery"',
                                     style: TextStyle(
-                                        fontSize: 16,
-                                        color: Colors.grey.shade600),
+                                      fontSize: 16,
+                                      color: Colors.grey.shade600,
+                                    ),
                                   ),
                                 ],
                               ),
@@ -1814,7 +1933,10 @@ class _MyMinistryScreenState extends State<MyMinistryScreen>
                               itemBuilder: (context, index) {
                                 final staff = filteredStaff[index];
                                 return _buildModernStaffCard(
-                                    staff, isMissionAdmin, user!);
+                                  staff,
+                                  isMissionAdmin,
+                                  user!,
+                                );
                               },
                             ),
                     ),
@@ -1833,60 +1955,13 @@ class _MyMinistryScreenState extends State<MyMinistryScreen>
     required String label,
     required String value,
     required Color color,
-  }) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            color.withValues(alpha: 0.15),
-            color.withValues(alpha: 0.05),
-          ],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: color.withValues(alpha: 0.2),
-          width: 1.5,
-        ),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.2),
-              shape: BoxShape.circle,
-            ),
-            child: Icon(icon, color: color, size: 20),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.bold,
-              color: color,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 10,
-              color: Colors.grey.shade700,
-              fontWeight: FontWeight.w600,
-            ),
-            textAlign: TextAlign.center,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ],
-      ),
-    );
-  }
+  }) => StatisticCard(
+    label: label,
+    value: value,
+    icon: icon,
+    accent: color,
+    valueFontSize: 26,
+  );
 
   // We're not using the mission selector anymore, but we still load missions for data purposes
 
@@ -1914,10 +1989,12 @@ class _MyMinistryScreenState extends State<MyMinistryScreen>
     String missionId = staff.mission;
 
     print(
-        'Staff details - mission: $missionId, district: $districtId, region: $regionId');
+      'Staff details - mission: $missionId, district: $districtId, region: $regionId',
+    );
 
     // Special handling for Sabah Mission Staff
-    bool isSabahMission = staff.mission.toLowerCase().contains('sabah') ||
+    bool isSabahMission =
+        staff.mission.toLowerCase().contains('sabah') ||
         _getMissionName(staff.mission).toLowerCase().contains('sabah');
 
     if (isSabahMission) {
@@ -1926,14 +2003,18 @@ class _MyMinistryScreenState extends State<MyMinistryScreen>
 
     // Use the new resolver methods for better results
     if (districtId.isNotEmpty) {
-      districtName = await DistrictService.instance
-          .resolveDistrictName(districtId, missionId: missionId);
+      districtName = await DistrictService.instance.resolveDistrictName(
+        districtId,
+        missionId: missionId,
+      );
       print('Resolved district name: $districtName for ID: $districtId');
     }
 
     if (regionId.isNotEmpty) {
-      regionName = await RegionService.instance
-          .resolveRegionName(regionId, missionId: missionId);
+      regionName = await RegionService.instance.resolveRegionName(
+        regionId,
+        missionId: missionId,
+      );
       print('Resolved region name: $regionName for ID: $regionId');
     }
 
@@ -1966,8 +2047,10 @@ class _MyMinistryScreenState extends State<MyMinistryScreen>
               const SizedBox(height: 16),
               Text(
                 staff.name,
-                style:
-                    const TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
+                style: const TextStyle(
+                  fontSize: 24,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
               Text(
                 staff.role,
@@ -1975,7 +2058,10 @@ class _MyMinistryScreenState extends State<MyMinistryScreen>
               ),
               const SizedBox(height: 24),
               _detailRow(
-                  Icons.business, 'Mission', _getMissionName(staff.mission)),
+                Icons.business,
+                'Mission',
+                _getMissionName(staff.mission),
+              ),
               if (staff.department != null && staff.department!.isNotEmpty)
                 _detailRow(Icons.category, 'Department', staff.department!),
               if (regionName.isNotEmpty)
@@ -2044,11 +2130,7 @@ class _MyMinistryScreenState extends State<MyMinistryScreen>
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(
-                    Icons.folder_off,
-                    size: 80,
-                    color: Colors.grey.shade300,
-                  ),
+                  Icon(Icons.folder_off, size: 80, color: Colors.grey.shade300),
                   const SizedBox(height: 16),
                   Text(
                     'No Resources Available',
@@ -2062,10 +2144,7 @@ class _MyMinistryScreenState extends State<MyMinistryScreen>
                   Text(
                     'Your mission admin hasn\'t uploaded\nany resources yet',
                     textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 14,
-                      color: Colors.grey.shade600,
-                    ),
+                    style: TextStyle(fontSize: 14, color: Colors.grey.shade600),
                   ),
                 ],
               ),
@@ -2073,13 +2152,14 @@ class _MyMinistryScreenState extends State<MyMinistryScreen>
           );
         }
 
-        // Group resources by category
+        // Group resources by display category (a folder link always groups
+        // as "Cloud Folder" regardless of its stored `category` value)
         final groupedResources = <ResourceCategory, List<Resource>>{};
         for (var resource in resources) {
-          if (!groupedResources.containsKey(resource.category)) {
-            groupedResources[resource.category] = [];
+          if (!groupedResources.containsKey(resource.displayCategory)) {
+            groupedResources[resource.displayCategory] = [];
           }
-          groupedResources[resource.category]!.add(resource);
+          groupedResources[resource.displayCategory]!.add(resource);
         }
 
         return ListView(
@@ -2112,9 +2192,7 @@ class _MyMinistryScreenState extends State<MyMinistryScreen>
                     const SizedBox(height: 12),
                     Text(
                       '${resources.length} files shared by your mission',
-                      style: TextStyle(
-                        color: Colors.grey.shade600,
-                      ),
+                      style: TextStyle(color: Colors.grey.shade600),
                     ),
                   ],
                 ),
@@ -2123,10 +2201,7 @@ class _MyMinistryScreenState extends State<MyMinistryScreen>
             const SizedBox(height: 16),
             // Resources by category
             ...groupedResources.entries.map((entry) {
-              return _buildResourceCategorySection(
-                entry.key,
-                entry.value,
-              );
+              return _buildResourceCategorySection(entry.key, entry.value);
             }),
           ],
         );
@@ -2142,7 +2217,11 @@ class _MyMinistryScreenState extends State<MyMinistryScreen>
       if (user?.mission == null) return [];
 
       final resourceService = ResourceService();
-      return await resourceService.getResourcesByMission(user!.mission!);
+      final resources = await resourceService.getResourcesByMission(
+        user!.mission!,
+      );
+      // Read-only viewer: only show links a manager has published.
+      return resources.where((r) => r.isActive).toList();
     } catch (e) {
       debugPrint('Error loading resources: $e');
       return [];
@@ -2206,16 +2285,18 @@ class _MyMinistryScreenState extends State<MyMinistryScreen>
         leading: Container(
           padding: const EdgeInsets.all(8),
           decoration: BoxDecoration(
-            color: _getCategoryColor(resource.category).withValues(alpha: 0.1),
+            color: _getCategoryColor(
+              resource.displayCategory,
+            ).withValues(alpha: 0.1),
             borderRadius: BorderRadius.circular(8),
           ),
           child: Icon(
-            _getCategoryIcon(resource.category),
-            color: _getCategoryColor(resource.category),
+            _getCategoryIcon(resource.displayCategory),
+            color: _getCategoryColor(resource.displayCategory),
           ),
         ),
         title: Text(
-          resource.name,
+          resource.title,
           style: const TextStyle(fontWeight: FontWeight.w500),
         ),
         subtitle: Column(
@@ -2229,17 +2310,17 @@ class _MyMinistryScreenState extends State<MyMinistryScreen>
             const SizedBox(height: 4),
             Row(
               children: [
-                Icon(Icons.data_usage, size: 12, color: Colors.grey.shade600),
+                Icon(Icons.public, size: 12, color: Colors.grey.shade600),
                 const SizedBox(width: 4),
                 Text(
-                  resource.fileSizeFormatted,
+                  resourceProvider(resource.url),
                   style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
                 ),
                 const SizedBox(width: 12),
                 Icon(Icons.access_time, size: 12, color: Colors.grey.shade600),
                 const SizedBox(width: 4),
                 Text(
-                  DateFormat('dd MMM yyyy').format(resource.uploadedAt),
+                  DateFormat('dd MMM yyyy').format(resource.createdAt),
                   style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
                 ),
               ],
@@ -2257,6 +2338,8 @@ class _MyMinistryScreenState extends State<MyMinistryScreen>
 
   IconData _getCategoryIcon(ResourceCategory category) {
     switch (category) {
+      case ResourceCategory.folder:
+        return Icons.folder_open;
       case ResourceCategory.document:
         return Icons.description;
       case ResourceCategory.presentation:
@@ -2270,13 +2353,14 @@ class _MyMinistryScreenState extends State<MyMinistryScreen>
       case ResourceCategory.audio:
         return Icons.audiotrack;
       case ResourceCategory.other:
-      default:
         return Icons.insert_drive_file;
     }
   }
 
   Color _getCategoryColor(ResourceCategory category) {
     switch (category) {
+      case ResourceCategory.folder:
+        return Colors.amber;
       case ResourceCategory.document:
         return Colors.blue;
       case ResourceCategory.presentation:
@@ -2290,13 +2374,12 @@ class _MyMinistryScreenState extends State<MyMinistryScreen>
       case ResourceCategory.audio:
         return Colors.teal;
       case ResourceCategory.other:
-      default:
         return Colors.grey;
     }
   }
 
   Future<void> _downloadResource(Resource resource) async {
-    final url = Uri.parse(resource.fileUrl);
+    final url = Uri.parse(resource.url);
     if (await canLaunchUrl(url)) {
       await launchUrl(url, mode: LaunchMode.externalApplication);
     } else {
@@ -2334,10 +2417,7 @@ class _MyMinistryScreenState extends State<MyMinistryScreen>
               const SizedBox(height: 2),
               Text(
                 subtitle,
-                style: TextStyle(
-                  fontSize: 13,
-                  color: Colors.grey.shade600,
-                ),
+                style: TextStyle(fontSize: 13, color: Colors.grey.shade600),
               ),
             ],
           ),
@@ -2354,76 +2434,88 @@ class _MyMinistryScreenState extends State<MyMinistryScreen>
         borderRadius: BorderRadius.vertical(top: Radius.circular(25)),
       ),
       builder: (context) => Container(
-          padding: const EdgeInsets.all(24),
-          // Use a SingleChildScrollView to make the content scrollable
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Center(
-                  child: Container(
-                    margin: const EdgeInsets.only(bottom: 20),
-                    width: 40,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: Colors.grey.shade300,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
+        padding: const EdgeInsets.all(24),
+        // Use a SingleChildScrollView to make the content scrollable
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  margin: const EdgeInsets.only(bottom: 20),
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: Colors.grey.shade300,
+                    borderRadius: BorderRadius.circular(2),
                   ),
                 ),
-                Text(
-                  church.churchName,
-                  style: const TextStyle(
-                      fontSize: 24, fontWeight: FontWeight.bold),
+              ),
+              Text(
+                church.churchName,
+                style: const TextStyle(
+                  fontSize: 24,
+                  fontWeight: FontWeight.bold,
                 ),
-                const SizedBox(height: 16),
-                _detailRow(Icons.category, 'Status', church.status.displayName),
-                _detailRow(Icons.person, 'Elder', church.elderName),
-                _detailRow(Icons.email, 'Email', church.elderEmail),
-                _detailRow(Icons.phone, 'Phone', church.elderPhone),
-                if (church.address != null)
-                  _detailRow(Icons.location_on, 'Address', church.address!),
-                if (church.memberCount != null)
-                  _detailRow(
-                      Icons.people, 'Members', church.memberCount.toString()),
-                if (church.regionId != null && church.regionId!.isNotEmpty)
-                  _detailRow(
-                      Icons.map, 'Region', _getRegionName(church.regionId)),
-                if (church.districtId != null && church.districtId!.isNotEmpty)
-                  _detailRow(Icons.location_city, 'District',
-                      _getDistrictName(church.districtId)),
-                const SizedBox(height: 16),
-                Row(
-                  children: [
-                    Expanded(
-                      child: ElevatedButton.icon(
-                        onPressed: () => _makePhoneCall(church.elderPhone),
-                        icon: const Icon(Icons.phone),
-                        label: const Text('Call Elder'),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: Colors.green,
-                          foregroundColor: Colors.white,
-                        ),
+              ),
+              const SizedBox(height: 16),
+              _detailRow(Icons.category, 'Status', church.status.displayName),
+              _detailRow(Icons.person, 'Elder', church.elderName),
+              _detailRow(Icons.email, 'Email', church.elderEmail),
+              _detailRow(Icons.phone, 'Phone', church.elderPhone),
+              if (church.address != null)
+                _detailRow(Icons.location_on, 'Address', church.address!),
+              if (church.memberCount != null)
+                _detailRow(
+                  Icons.people,
+                  'Members',
+                  church.memberCount.toString(),
+                ),
+              if (church.regionId != null && church.regionId!.isNotEmpty)
+                _detailRow(
+                  Icons.map,
+                  'Region',
+                  _getRegionName(church.regionId),
+                ),
+              if (church.districtId != null && church.districtId!.isNotEmpty)
+                _detailRow(
+                  Icons.location_city,
+                  'District',
+                  _getDistrictName(church.districtId),
+                ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      onPressed: () => _makePhoneCall(church.elderPhone),
+                      icon: const Icon(Icons.phone),
+                      label: const Text('Call Elder'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.green,
+                        foregroundColor: Colors.white,
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: ElevatedButton.icon(
-                        onPressed: () => _sendEmail(church.elderEmail),
-                        icon: const Icon(Icons.email),
-                        label: const Text('Email Elder'),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: context.colors.primary,
-                          foregroundColor: context.colors.onPrimary,
-                        ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      onPressed: () => _sendEmail(church.elderEmail),
+                      icon: const Icon(Icons.email),
+                      label: const Text('Email Elder'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: context.colors.primary,
+                        foregroundColor: context.colors.onPrimary,
                       ),
                     ),
-                  ],
-                ),
-              ],
-            ),
-          )),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
@@ -2445,7 +2537,9 @@ class _MyMinistryScreenState extends State<MyMinistryScreen>
                 Text(
                   value,
                   style: const TextStyle(
-                      fontSize: 16, fontWeight: FontWeight.w500),
+                    fontSize: 16,
+                    fontWeight: FontWeight.w500,
+                  ),
                 ),
               ],
             ),
@@ -2521,8 +2615,9 @@ class _StaffFormState extends State<_StaffForm> {
     _roleController = TextEditingController(text: widget.staff?.role ?? '');
     _emailController = TextEditingController(text: widget.staff?.email ?? '');
     _phoneController = TextEditingController(text: widget.staff?.phone ?? '');
-    _departmentController =
-        TextEditingController(text: widget.staff?.department ?? '');
+    _departmentController = TextEditingController(
+      text: widget.staff?.department ?? '',
+    );
     _notesController = TextEditingController(text: widget.staff?.notes ?? '');
 
     _selectedDistrictId = widget.staff?.district;
@@ -2545,10 +2640,12 @@ class _StaffFormState extends State<_StaffForm> {
     if (missionId.isEmpty) return;
     setState(() => _loadingLocations = true);
     try {
-      final districts =
-          await DistrictService.instance.getDistrictsByMission(missionId);
-      final regions =
-          await RegionService.instance.getRegionsByMission(missionId);
+      final districts = await DistrictService.instance.getDistrictsByMission(
+        missionId,
+      );
+      final regions = await RegionService.instance.getRegionsByMission(
+        missionId,
+      );
       if (!mounted) return;
       setState(() {
         _districts = districts;
@@ -2607,7 +2704,9 @@ class _StaffFormState extends State<_StaffForm> {
                       ? 'Add Staff Member'
                       : 'Edit Staff Member',
                   style: const TextStyle(
-                      fontSize: 20, fontWeight: FontWeight.bold),
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
                 const SizedBox(height: 24),
                 TextFormField(
@@ -2660,8 +2759,12 @@ class _StaffFormState extends State<_StaffForm> {
                     prefixIcon: Icon(Icons.church),
                   ),
                   items: AppConstants.missions
-                      .map((m) => DropdownMenuItem(
-                          value: m['id'], child: Text(m['name']!)))
+                      .map(
+                        (m) => DropdownMenuItem(
+                          value: m['id'],
+                          child: Text(m['name']!),
+                        ),
+                      )
                       .toList(),
                   onChanged: (value) {
                     setState(() => _selectedMission = value!);
@@ -2683,7 +2786,8 @@ class _StaffFormState extends State<_StaffForm> {
                 else
                   DropdownButtonFormField<String>(
                     key: ValueKey(
-                        'district_${_selectedMission}_${_districts.length}'),
+                      'district_${_selectedMission}_${_districts.length}',
+                    ),
                     initialValue: _selectedDistrictId,
                     decoration: const InputDecoration(
                       labelText: 'District (Optional)',
@@ -2692,8 +2796,10 @@ class _StaffFormState extends State<_StaffForm> {
                     ),
                     items: [
                       const DropdownMenuItem(value: null, child: Text('None')),
-                      ..._districts.map((d) =>
-                          DropdownMenuItem(value: d.id, child: Text(d.name))),
+                      ..._districts.map(
+                        (d) =>
+                            DropdownMenuItem(value: d.id, child: Text(d.name)),
+                      ),
                     ],
                     onChanged: (value) =>
                         setState(() => _selectedDistrictId = value),
@@ -2702,7 +2808,8 @@ class _StaffFormState extends State<_StaffForm> {
                 if (!_loadingLocations)
                   DropdownButtonFormField<String>(
                     key: ValueKey(
-                        'region_${_selectedMission}_${_regions.length}'),
+                      'region_${_selectedMission}_${_regions.length}',
+                    ),
                     initialValue: _selectedRegionId,
                     decoration: const InputDecoration(
                       labelText: 'Region (Optional)',
@@ -2711,8 +2818,10 @@ class _StaffFormState extends State<_StaffForm> {
                     ),
                     items: [
                       const DropdownMenuItem(value: null, child: Text('None')),
-                      ..._regions.map((r) =>
-                          DropdownMenuItem(value: r.id, child: Text(r.name))),
+                      ..._regions.map(
+                        (r) =>
+                            DropdownMenuItem(value: r.id, child: Text(r.name)),
+                      ),
                     ],
                     onChanged: (value) =>
                         setState(() => _selectedRegionId = value),
@@ -2762,8 +2871,8 @@ class _StaffFormState extends State<_StaffForm> {
                                 mission: _selectedMission,
                                 department:
                                     _departmentController.text.trim().isEmpty
-                                        ? null
-                                        : _departmentController.text.trim(),
+                                    ? null
+                                    : _departmentController.text.trim(),
                                 district: _selectedDistrictId,
                                 region: _selectedRegionId,
                                 notes: _notesController.text.trim().isEmpty

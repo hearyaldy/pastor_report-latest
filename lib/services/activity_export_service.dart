@@ -222,6 +222,95 @@ class ActivityExportService {
     return Uint8List.fromList(await pdf.save());
   }
 
+  /// Build PDF bytes for a single activity report — used by the Print /
+  /// Export action on PastorReportDetailScreen, where only the resolved
+  /// pastor name is available (not a full UserModel).
+  Future<Uint8List> buildSingleReportPDFBytes({
+    required Activity report,
+    required String pastorName,
+    String? districtName,
+    String? missionName,
+    double kmCost = 0.50,
+  }) async {
+    final pdf = pw.Document();
+
+    pdf.addPage(
+      pw.Page(
+        pageFormat: PdfPageFormat.a4,
+        margin: const pw.EdgeInsets.all(32),
+        build: (context) {
+          return pw.Column(
+            crossAxisAlignment: pw.CrossAxisAlignment.start,
+            children: [
+              pw.Container(
+                width: double.infinity,
+                padding: const pw.EdgeInsets.all(16),
+                decoration: pw.BoxDecoration(
+                  color: PdfColors.blue900,
+                  borderRadius: pw.BorderRadius.circular(8),
+                ),
+                child: pw.Column(
+                  crossAxisAlignment: pw.CrossAxisAlignment.start,
+                  children: [
+                    pw.Text(
+                      'Pastor Activity Report',
+                      style: pw.TextStyle(fontSize: 22, fontWeight: pw.FontWeight.bold, color: PdfColors.white),
+                    ),
+                    pw.SizedBox(height: 6),
+                    pw.Text(
+                      DateFormat('EEEE, MMM dd, yyyy').format(report.date),
+                      style: const pw.TextStyle(fontSize: 13, color: PdfColors.white),
+                    ),
+                  ],
+                ),
+              ),
+              pw.SizedBox(height: 20),
+              pw.Container(
+                padding: const pw.EdgeInsets.all(16),
+                decoration: pw.BoxDecoration(
+                  border: pw.Border.all(color: PdfColors.grey300),
+                  borderRadius: pw.BorderRadius.circular(8),
+                ),
+                child: pw.Column(
+                  crossAxisAlignment: pw.CrossAxisAlignment.start,
+                  children: [
+                    _buildInfoRow('Pastor', pastorName),
+                    if (districtName != null && districtName.isNotEmpty) _buildInfoRow('District', districtName),
+                    if (missionName != null && missionName.isNotEmpty) _buildInfoRow('Mission', missionName),
+                    if (report.mileage > 0) _buildInfoRow('Mileage', '${report.mileage.toStringAsFixed(0)} km'),
+                    if (report.mileage > 0)
+                      _buildInfoRow('Cost', 'RM${report.calculateCost(kmCost).toStringAsFixed(2)}'),
+                    if (report.location != null && report.location!.isNotEmpty)
+                      _buildInfoRow('Location / Church', report.location!),
+                  ],
+                ),
+              ),
+              pw.SizedBox(height: 20),
+              pw.Text('Activity', style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold)),
+              pw.SizedBox(height: 6),
+              pw.Text(report.activities, style: const pw.TextStyle(fontSize: 11)),
+              if (report.note.isNotEmpty) ...[
+                pw.SizedBox(height: 16),
+                pw.Text('Notes', style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold)),
+                pw.SizedBox(height: 6),
+                pw.Text(report.note, style: const pw.TextStyle(fontSize: 11)),
+              ],
+              pw.Spacer(),
+              pw.Divider(),
+              pw.SizedBox(height: 8),
+              pw.Text(
+                'Generated on ${DateFormat('dd/MM/yyyy HH:mm').format(DateTime.now())}',
+                style: const pw.TextStyle(fontSize: 10, color: PdfColors.grey600),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+
+    return Uint8List.fromList(await pdf.save());
+  }
+
   /// Generate PDF report and share it directly (no preview).
   Future<void> generateAndSharePDF({
     required List<Activity> activities,

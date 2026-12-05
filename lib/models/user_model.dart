@@ -146,7 +146,7 @@ class UserModel {
       userRole == UserRole.districtPastor || isAdmin || isSuperAdmin;
   // Mission-level staff can view all Borang B reports
   bool get canAccessBorangBReports =>
-      isMinisterialSecretary || isOfficer || isDirector || isSuperAdmin;
+      isMinisterialSecretary || isOfficer || isDirector || isMissionAdmin || isAdmin;
   String? get role => userRole.displayName;
 
   // Create UserModel from Firebase User and Firestore data
@@ -264,6 +264,12 @@ class UserModel {
   bool canEditDepartmentUrls() =>
       userRole.level >= UserRole.editor.level &&
       userRole != UserRole.districtPastor;
+  // Matches the firestore.rules `isEditorInMission()` helper exactly: Admin/
+  // SuperAdmin everywhere, Mission Admin or Editor within their own mission.
+  bool canManageResources() =>
+      userRole.level >= UserRole.admin.level ||
+      userRole == UserRole.missionAdmin ||
+      userRole == UserRole.editor;
   bool canCreateSuperAdmin() => userRole == UserRole.superAdmin;
   bool canAssignRole(UserRole targetRole) => userRole.canManageRole(targetRole);
 

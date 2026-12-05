@@ -1,0 +1,9 @@
+Generated with the built-in imagegen tool.
+Project asset: assets/images/ministry_connection.jpg
+
+Use case: stylized-concept
+Asset type: abstract illustration for PastorPro Flutter ministry app sign-in, mission selection and awaiting approval screens.
+Primary request: polished abstract papercut landscape expressing Christian ministry, community and connection. A small simple chapel with a subtle cross nestled among overlapping rolling hills, three gentle arch shapes suggesting a connected community, flowing paths that converge toward the chapel, and a rising warm gold sun. Elegant editorial illustration, soft dimensional layered paper, fine grain, sweeping organic curves, restrained and sophisticated rather than childish. No people or faces needed.
+Composition: wide landscape 3:2, main chapel and sun in the center, all important elements within the central 70 percent so it can also be cropped as a wide mobile banner. Rich full-bleed image, no frame or border.
+Palette: deep navy #0F2C47, ministry blue #1A4870, sky blue #5B99C2, muted teal, warm peach #F9DBBA, small gold accents. Inviting, peaceful and hopeful light.
+Constraints: no text, no letters, no logos, no watermark, no UI elements.

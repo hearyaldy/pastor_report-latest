@@ -378,28 +378,7 @@ class FinancialReportService {
 
       debugPrint('   Found ${querySnapshot.docs.length} reports (all statuses)');
 
-      if (querySnapshot.docs.isEmpty) {
-        debugPrint('   ⚠️ No reports found! Checking for common issues:');
-
-        // Debug: Check if any reports exist without missionId filter
-        final allReportsSnapshot = await _firestore
-            .collection(_collectionName)
-            .where('month',
-                isGreaterThanOrEqualTo: Timestamp.fromDate(startOfMonth))
-            .where('month', isLessThanOrEqualTo: Timestamp.fromDate(endOfMonth))
-            .limit(5)
-            .get();
-
-        debugPrint('   Found ${allReportsSnapshot.docs.length} reports total (without missionId filter)');
-        if (allReportsSnapshot.docs.isNotEmpty) {
-          debugPrint('   Sample reports in this month:');
-          for (var doc in allReportsSnapshot.docs) {
-            final data = doc.data();
-            debugPrint('      - ID: ${doc.id}, MissionId: "${data['missionId']}", '
-                'ChurchId: ${data['churchId']}, Status: ${data['status']}');
-          }
-        }
-      } else {
+      if (querySnapshot.docs.isNotEmpty) {
         debugPrint('   📋 Sample reports found (first 3):');
         for (var doc in querySnapshot.docs.take(3)) {
           final data = doc.data();

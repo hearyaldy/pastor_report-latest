@@ -1,3 +1,5 @@
+import 'package:pastor_report/widgets/navigation_page_design.dart';
+import 'package:pastor_report/widgets/statistic_card.dart';
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:provider/provider.dart';
@@ -100,11 +102,13 @@ class _ImprovedAdminDashboardOptimizedState
       final authProvider = Provider.of<AuthProvider>(context, listen: false);
       final userMission = authProvider.user?.mission;
 
-      final departments =
-          await _departmentService.getDepartments(mission: userMission);
+      final departments = await _departmentService.getDepartments(
+        mission: userMission,
+      );
       _totalDepartments = departments.length;
       debugPrint(
-          '📊 Loaded ${departments.length} departments for mission: $userMission');
+        '📊 Loaded ${departments.length} departments for mission: $userMission',
+      );
     } catch (e) {
       debugPrint('Error loading department stats: $e');
     }
@@ -116,7 +120,8 @@ class _ImprovedAdminDashboardOptimizedState
       final timeSinceLastLoad = DateTime.now().difference(_lastChurchDataLoad!);
       if (timeSinceLastLoad.inSeconds < 30) {
         debugPrint(
-            '📊 Skipping church stats load - data loaded recently (${timeSinceLastLoad.inSeconds}s ago)');
+          '📊 Skipping church stats load - data loaded recently (${timeSinceLastLoad.inSeconds}s ago)',
+        );
         return;
       }
     }
@@ -129,25 +134,32 @@ class _ImprovedAdminDashboardOptimizedState
       if (userMission != null && userMission.isNotEmpty) {
         // For district pastors, count all churches in their mission
         if (user?.userRole == UserRole.districtPastor) {
-          final churches =
-              await _churchService.getChurchesByMission(userMission);
+          final churches = await _churchService.getChurchesByMission(
+            userMission,
+          );
           _totalChurches = churches.length;
           debugPrint(
-              '📊 Loaded ${churches.length} churches for district pastor in mission: $userMission');
+            '📊 Loaded ${churches.length} churches for district pastor in mission: $userMission',
+          );
         } else {
           // Get churches for the specific mission by getting all districts first
-          final districts =
-              await _districtService.getDistrictsByMission(userMission);
+          final districts = await _districtService.getDistrictsByMission(
+            userMission,
+          );
 
           // Use batch processing for better performance
           final futures = districts.map(
-              (district) => _churchService.getChurchesByDistrict(district.id));
+            (district) => _churchService.getChurchesByDistrict(district.id),
+          );
           final allChurches = await Future.wait(futures);
-          _totalChurches =
-              allChurches.fold(0, (sum, churches) => sum + churches.length);
+          _totalChurches = allChurches.fold(
+            0,
+            (sum, churches) => sum + churches.length,
+          );
 
           debugPrint(
-              '📊 Loaded $_totalChurches churches for mission: $userMission');
+            '📊 Loaded $_totalChurches churches for mission: $userMission',
+          );
         }
 
         // Mark data as loaded
@@ -175,11 +187,13 @@ class _ImprovedAdminDashboardOptimizedState
       final userMission = user?.mission;
 
       if (userMission != null && userMission.isNotEmpty) {
-        final districts =
-            await _districtService.getDistrictsByMission(userMission);
+        final districts = await _districtService.getDistrictsByMission(
+          userMission,
+        );
         _totalDistricts = districts.length;
         debugPrint(
-            '📊 Loaded ${districts.length} districts for mission: $userMission');
+          '📊 Loaded ${districts.length} districts for mission: $userMission',
+        );
       } else {
         // Super admin - get all districts
         final districts = await _districtService.getAllDistricts();
@@ -201,7 +215,8 @@ class _ImprovedAdminDashboardOptimizedState
         final regions = await _regionService.getRegionsByMission(userMission);
         _totalRegions = regions.length;
         debugPrint(
-            '📊 Loaded ${regions.length} regions for mission: $userMission');
+          '📊 Loaded ${regions.length} regions for mission: $userMission',
+        );
       } else {
         // Super admin - get all regions
         final regions = await _regionService.getAllRegions();
@@ -227,7 +242,7 @@ class _ImprovedAdminDashboardOptimizedState
             _buildModernAppBar(user),
             _buildQuickStats(),
             _buildManagementGrid(),
-            _buildRecentActivitySection(),
+            _buildRecentActivitySection(user),
             const SliverToBoxAdapter(child: SizedBox(height: 100)),
           ],
         ),
@@ -357,9 +372,11 @@ class _ImprovedAdminDashboardOptimizedState
           children: [
             Row(
               children: [
-                Icon(Icons.insights,
-                    color: Theme.of(context).textTheme.bodyMedium?.color,
-                    size: 20),
+                Icon(
+                  Icons.insights,
+                  color: Theme.of(context).textTheme.bodyMedium?.color,
+                  size: 20,
+                ),
                 const SizedBox(width: 8),
                 Text(
                   'System Overview',
@@ -380,13 +397,9 @@ class _ImprovedAdminDashboardOptimizedState
                 ),
               )
             else
-              GridView.count(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                crossAxisCount: 2,
-                crossAxisSpacing: 12,
-                mainAxisSpacing: 12,
-                childAspectRatio: 1.3,
+              ResponsiveCardGrid(
+                minCardWidth: 130,
+                maxColumns: 5,
                 children: [
                   _buildStatCard(
                     'Total Users',
@@ -427,62 +440,17 @@ class _ImprovedAdminDashboardOptimizedState
   }
 
   Widget _buildStatCard(
-      String title, String value, IconData icon, Color color) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Icon(icon, color: color, size: 24),
-          ),
-          const SizedBox(height: 8),
-          Flexible(
-            child: Text(
-              value,
-              style: TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.bold,
-                color: color,
-              ),
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Flexible(
-            child: Text(
-              title,
-              style: TextStyle(
-                fontSize: 12,
-                color: Theme.of(context).textTheme.bodySmall?.color,
-                fontWeight: FontWeight.w500,
-              ),
-              textAlign: TextAlign.center,
-              overflow: TextOverflow.ellipsis,
-              maxLines: 1,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+    String title,
+    String value,
+    IconData icon,
+    Color color,
+  ) => StatisticCard(
+    label: title,
+    value: value,
+    icon: icon,
+    accent: color,
+    valueFontSize: 32,
+  );
 
   // Get the visible management tools based on user role
   List<Widget> _getManagementTools(UserModel? user) {
@@ -492,74 +460,84 @@ class _ImprovedAdminDashboardOptimizedState
 
     // User Management - Only Admin and SuperAdmin
     if (user.canManageUsers()) {
-      tools.add(_buildManagementCard(
-        'User Management',
-        'Manage accounts',
-        Icons.people,
-        Colors.blue,
-        () => _navigateToUserManagement(),
-      ));
+      tools.add(
+        _buildManagementCard(
+          'User Management',
+          'Manage accounts',
+          Icons.people,
+          Colors.blue,
+          () => _navigateToUserManagement(),
+        ),
+      );
     }
 
     // Missions - Only Admin and SuperAdmin
     if (user.canManageMissions()) {
-      tools.add(_buildManagementCard(
-        'Missions',
-        'Configure missions',
-        Icons.public,
-        Colors.green,
-        () => Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (context) => const MissionManagementScreen(),
+      tools.add(
+        _buildManagementCard(
+          'Missions',
+          'Configure missions',
+          Icons.public,
+          Colors.green,
+          () => Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (context) => const MissionManagementScreen(),
+            ),
           ),
         ),
-      ));
+      );
     }
 
     // Churches - Admin, SuperAdmin, MissionAdmin, DistrictPastor
     if (user.canManageMissions() ||
         user.userRole == UserRole.missionAdmin ||
         user.userRole == UserRole.districtPastor) {
-      tools.add(_buildManagementCard(
-        'Churches',
-        'Church data',
-        Icons.church,
-        Colors.orange,
-        () => Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (context) => const ChurchManagementScreen(),
+      tools.add(
+        _buildManagementCard(
+          'Churches',
+          'Church data',
+          Icons.church,
+          Colors.orange,
+          () => Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (context) => const ChurchManagementScreen(),
+            ),
           ),
         ),
-      ));
+      );
     }
 
     // Regions - Admin, SuperAdmin, MissionAdmin
     if (user.canManageMissions() || user.userRole == UserRole.missionAdmin) {
-      tools.add(_buildManagementCard(
-        'Regions',
-        'Regional structure',
-        Icons.map,
-        Colors.purple,
-        () => _navigateToRegionManagement(user),
-      ));
+      tools.add(
+        _buildManagementCard(
+          'Regions',
+          'Regional structure',
+          Icons.map,
+          Colors.purple,
+          () => _navigateToRegionManagement(user),
+        ),
+      );
     } // Staff Management - Admin, SuperAdmin, MissionAdmin, DistrictPastor
     if (user.canManageMissions() ||
         user.userRole == UserRole.missionAdmin ||
         user.userRole == UserRole.districtPastor) {
-      tools.add(_buildManagementCard(
-        'Staff Management',
-        'Manage staff by mission',
-        Icons.people_outline,
-        Colors.amber,
-        () => Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (context) => const StaffManagementScreen(),
+      tools.add(
+        _buildManagementCard(
+          'Staff Management',
+          'Manage staff by mission',
+          Icons.people_outline,
+          Colors.amber,
+          () => Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (context) => const StaffManagementScreen(),
+            ),
           ),
         ),
-      ));
+      );
     }
 
     // Global Events - Admin, SuperAdmin, MissionAdmin, Director, Officer
@@ -567,65 +545,73 @@ class _ImprovedAdminDashboardOptimizedState
         user.userRole == UserRole.missionAdmin ||
         user.userRole == UserRole.director ||
         user.userRole == UserRole.officer) {
-      tools.add(_buildManagementCard(
-        'Global Events',
-        'Manage global events',
-        Icons.event,
-        Colors.purple,
-        () => Navigator.pushNamed(context, '/global-events'),
-      ));
+      tools.add(
+        _buildManagementCard(
+          'Global Events',
+          'Manage global events',
+          Icons.event,
+          Colors.purple,
+          () => Navigator.pushNamed(context, '/global-events'),
+        ),
+      );
     }
 
     // Districts - Admin, SuperAdmin, MissionAdmin, DistrictPastor
     if (user.canManageMissions() ||
         user.userRole == UserRole.missionAdmin ||
         user.userRole == UserRole.districtPastor) {
-      tools.add(_buildManagementCard(
-        'Districts',
-        'District management',
-        Icons.location_city,
-        Colors.indigo,
-        () => Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (context) => const DistrictManagementScreen(),
+      tools.add(
+        _buildManagementCard(
+          'Districts',
+          'District management',
+          Icons.location_city,
+          Colors.indigo,
+          () => Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (context) => const DistrictManagementScreen(),
+            ),
           ),
         ),
-      ));
+      );
     }
 
     // Departments - Admin, SuperAdmin, MissionAdmin, Editor
     if (user.canEditDepartmentUrls()) {
-      tools.add(_buildManagementCard(
-        'Departments',
-        'Department setup',
-        Icons.dashboard,
-        Colors.teal,
-        () => Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (context) => const DepartmentManagementScreen(),
+      tools.add(
+        _buildManagementCard(
+          'Departments',
+          'Department setup',
+          Icons.dashboard,
+          Colors.teal,
+          () => Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (context) => const DepartmentManagementScreen(),
+            ),
           ),
         ),
-      ));
+      );
     }
 
     // Financial Reports - Admin, SuperAdmin, ChurchTreasurer, DistrictPastor
     if (user.canManageMissions() ||
         user.userRole == UserRole.churchTreasurer ||
         user.userRole == UserRole.districtPastor) {
-      tools.add(_buildManagementCard(
-        'Financial Reports',
-        'View analytics',
-        Icons.assessment,
-        Colors.red,
-        () => Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (context) => const FinancialReportsScreen(),
+      tools.add(
+        _buildManagementCard(
+          'Financial Reports',
+          'View analytics',
+          Icons.assessment,
+          Colors.red,
+          () => Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (context) => const FinancialReportsScreen(),
+            ),
           ),
         ),
-      ));
+      );
     }
 
     return tools;
@@ -649,9 +635,11 @@ class _ImprovedAdminDashboardOptimizedState
           children: [
             Row(
               children: [
-                Icon(Icons.settings,
-                    color: Theme.of(context).textTheme.bodyMedium?.color,
-                    size: 20),
+                Icon(
+                  Icons.settings,
+                  color: Theme.of(context).textTheme.bodyMedium?.color,
+                  size: 20,
+                ),
                 const SizedBox(width: 8),
                 Text(
                   'Management Tools',
@@ -679,8 +667,13 @@ class _ImprovedAdminDashboardOptimizedState
     );
   }
 
-  Widget _buildManagementCard(String title, String subtitle, IconData icon,
-      Color color, VoidCallback onTap) {
+  Widget _buildManagementCard(
+    String title,
+    String subtitle,
+    IconData icon,
+    Color color,
+    VoidCallback onTap,
+  ) {
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -691,10 +684,7 @@ class _ImprovedAdminDashboardOptimizedState
           decoration: BoxDecoration(
             color: Theme.of(context).cardColor,
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: color.withValues(alpha: 0.2),
-              width: 1,
-            ),
+            border: Border.all(color: color.withValues(alpha: 0.2), width: 1),
             boxShadow: [
               BoxShadow(
                 color: Colors.black.withValues(alpha: 0.05),
@@ -745,7 +735,24 @@ class _ImprovedAdminDashboardOptimizedState
     );
   }
 
-  Widget _buildRecentActivitySection() {
+  Widget _buildRecentActivitySection(UserModel? user) {
+    // A global admin/super admin's query is provably safe with no filter
+    // (the rule's isAdmin() bypass doesn't depend on the document), but a
+    // mission admin's isn't — the rule can only prove it holds per-document
+    // if the query itself is scoped to their mission, otherwise the whole
+    // list call is denied.
+    Query<Map<String, dynamic>> activityQuery = FirebaseFirestore.instance
+        .collection('admin_activity');
+    if (user?.isAdmin != true && user?.mission != null) {
+      activityQuery = activityQuery.where(
+        'missionId',
+        isEqualTo: user!.mission,
+      );
+    }
+    activityQuery = activityQuery
+        .orderBy('createdAt', descending: true)
+        .limit(10);
+
     return SliverToBoxAdapter(
       child: Container(
         margin: const EdgeInsets.all(16),
@@ -754,9 +761,11 @@ class _ImprovedAdminDashboardOptimizedState
           children: [
             Row(
               children: [
-                Icon(Icons.history,
-                    color: Theme.of(context).textTheme.bodyMedium?.color,
-                    size: 20),
+                Icon(
+                  Icons.history,
+                  color: Theme.of(context).textTheme.bodyMedium?.color,
+                  size: 20,
+                ),
                 const SizedBox(width: 8),
                 Text(
                   'Recent Activity',
@@ -770,11 +779,7 @@ class _ImprovedAdminDashboardOptimizedState
             ),
             const SizedBox(height: 16),
             StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-              stream: FirebaseFirestore.instance
-                  .collection('admin_activity')
-                  .orderBy('createdAt', descending: true)
-                  .limit(10)
-                  .snapshots(),
+              stream: activityQuery.snapshots(),
               builder: (context, snapshot) {
                 if (snapshot.connectionState == ConnectionState.waiting) {
                   return _buildActivitySkeleton();
@@ -800,18 +805,18 @@ class _ImprovedAdminDashboardOptimizedState
                     ),
                     child: Row(
                       children: [
-                        Icon(Icons.inbox,
-                            color: Theme.of(context)
-                                .textTheme
-                                .bodySmall
-                                ?.color
-                                ?.withValues(alpha: 0.7)),
+                        Icon(
+                          Icons.inbox,
+                          color: Theme.of(
+                            context,
+                          ).textTheme.bodySmall?.color?.withValues(alpha: 0.7),
+                        ),
                         const SizedBox(width: 8),
                         Text(
                           'No recent activity',
                           style: TextStyle(
-                              color:
-                                  Theme.of(context).textTheme.bodySmall?.color),
+                            color: Theme.of(context).textTheme.bodySmall?.color,
+                          ),
                         ),
                       ],
                     ),
@@ -835,7 +840,7 @@ class _ImprovedAdminDashboardOptimizedState
                     shrinkWrap: true,
                     physics: const NeverScrollableScrollPhysics(),
                     itemCount: docs.length,
-                    separatorBuilder: (_, __) => const Divider(height: 1),
+                    separatorBuilder: (_, _) => const Divider(height: 1),
                     itemBuilder: (context, index) {
                       final data = docs[index].data();
                       final title = data['title'] as String? ?? 'Activity';
@@ -848,8 +853,9 @@ class _ImprovedAdminDashboardOptimizedState
 
                       final iconColor = _activityColor(type);
                       final iconData = _activityIcon(type);
-                      final timeText =
-                          createdAt != null ? _timeAgo(createdAt) : '';
+                      final timeText = createdAt != null
+                          ? _timeAgo(createdAt)
+                          : '';
 
                       return _buildActivityItem(
                         title,
@@ -928,27 +934,29 @@ class _ImprovedAdminDashboardOptimizedState
       ),
       child: Column(
         children: List.generate(3, (i) => i)
-            .map((_) => const Padding(
-                  padding: EdgeInsets.all(16),
-                  child: Row(
-                    children: [
-                      CircleAvatar(backgroundColor: Colors.black12, radius: 14),
-                      SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            _SkeletonLine(widthFactor: 0.5),
-                            SizedBox(height: 6),
-                            _SkeletonLine(widthFactor: 0.8),
-                          ],
-                        ),
+            .map(
+              (_) => const Padding(
+                padding: EdgeInsets.all(16),
+                child: Row(
+                  children: [
+                    CircleAvatar(backgroundColor: Colors.black12, radius: 14),
+                    SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _SkeletonLine(widthFactor: 0.5),
+                          SizedBox(height: 6),
+                          _SkeletonLine(widthFactor: 0.8),
+                        ],
                       ),
-                      SizedBox(width: 12),
-                      _SkeletonLine(width: 40),
-                    ],
-                  ),
-                ))
+                    ),
+                    SizedBox(width: 12),
+                    _SkeletonLine(width: 40),
+                  ],
+                ),
+              ),
+            )
             .toList(),
       ),
     );
@@ -957,7 +965,12 @@ class _ImprovedAdminDashboardOptimizedState
   // Simple skeleton line widget lives below as a separate class
 
   Widget _buildActivityItem(
-      String title, String subtitle, IconData icon, Color color, String time) {
+    String title,
+    String subtitle,
+    IconData icon,
+    Color color,
+    String time,
+  ) {
     return Padding(
       padding: const EdgeInsets.all(16),
       child: Row(
@@ -1000,11 +1013,9 @@ class _ImprovedAdminDashboardOptimizedState
             time,
             style: TextStyle(
               fontSize: 11,
-              color: Theme.of(context)
-                  .textTheme
-                  .bodySmall
-                  ?.color
-                  ?.withValues(alpha: 0.7),
+              color: Theme.of(
+                context,
+              ).textTheme.bodySmall?.color?.withValues(alpha: 0.7),
             ),
           ),
         ],
@@ -1060,27 +1071,32 @@ class _ImprovedAdminDashboardOptimizedState
               mainAxisSpacing: 16,
               crossAxisSpacing: 16,
               children: [
-                _buildQuickActionButton('Add User', Icons.person_add,
-                    Colors.blue, () => _navigateToUserManagement()),
                 _buildQuickActionButton(
-                    'Add Church',
-                    Icons.church,
-                    Colors.orange,
-                    () => Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (context) =>
-                                const ChurchManagementScreen(),
-                          ),
-                        )),
+                  'Add User',
+                  Icons.person_add,
+                  Colors.blue,
+                  () => _navigateToUserManagement(),
+                ),
                 _buildQuickActionButton(
-                    'Missions',
-                    Icons.public,
-                    Colors.purple,
-                    () => Navigator.pushNamed(
-                          context,
-                          AppConstants.routeMissionManagement,
-                        )),
+                  'Add Church',
+                  Icons.church,
+                  Colors.orange,
+                  () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => const ChurchManagementScreen(),
+                    ),
+                  ),
+                ),
+                _buildQuickActionButton(
+                  'Missions',
+                  Icons.public,
+                  Colors.purple,
+                  () => Navigator.pushNamed(
+                    context,
+                    AppConstants.routeMissionManagement,
+                  ),
+                ),
               ],
             ),
             const SizedBox(height: 20),
@@ -1091,7 +1107,11 @@ class _ImprovedAdminDashboardOptimizedState
   }
 
   Widget _buildQuickActionButton(
-      String label, IconData icon, Color color, VoidCallback onTap) {
+    String label,
+    IconData icon,
+    Color color,
+    VoidCallback onTap,
+  ) {
     return InkWell(
       onTap: () {
         Navigator.pop(context);
@@ -1129,9 +1149,7 @@ class _ImprovedAdminDashboardOptimizedState
   void _navigateToUserManagement() {
     Navigator.push(
       context,
-      MaterialPageRoute(
-        builder: (context) => const UserManagementScreen(),
-      ),
+      MaterialPageRoute(builder: (context) => const UserManagementScreen()),
     );
   }
 

@@ -7,6 +7,7 @@ import 'package:pastor_report/screens/mission_selection_screen.dart';
 import 'package:pastor_report/utils/theme.dart';
 import 'package:pastor_report/utils/constants.dart';
 import 'package:pastor_report/widgets/auth/auth_flow_layout.dart';
+import 'package:pastor_report/widgets/line_theme_background.dart';
 
 class WelcomeScreen extends StatefulWidget {
   const WelcomeScreen({super.key});
@@ -239,7 +240,9 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
         !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
     return AuthFlowLayout(
+      backgroundPattern: LineBackgroundPattern.signIn,
       showCard: false,
+      showLogoWatermark: true,
       title: 'Welcome back',
       subtitle: 'Sign in to stay connected with your ministry.',
       child: AutofillGroup(

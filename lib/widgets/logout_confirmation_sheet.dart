@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:pastor_report/widgets/line_theme_background.dart';
 
 Future<bool?> showLogoutConfirmationSheet(BuildContext context) {
   return showModalBottomSheet<bool>(
@@ -13,11 +12,103 @@ Future<bool?> showLogoutConfirmationSheet(BuildContext context) {
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
     ),
-    builder: (context) => const LineThemeBackground(
-      emphasized: true,
-      child: _LogoutConfirmationSheet(),
-    ),
+    builder: (context) =>
+        const _LogoutSheetBackground(child: _LogoutConfirmationSheet()),
   );
+}
+
+/// A separate edge pattern gives the sign-out sheet its own visual identity.
+class _LogoutSheetBackground extends StatelessWidget {
+  const _LogoutSheetBackground({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topRight,
+          end: Alignment.bottomLeft,
+          colors: dark
+              ? const [Color(0xFF142B35), Color(0xFF10241F)]
+              : const [Color(0xFFDCE8EF), Color(0xFFD5E5DC)],
+        ),
+      ),
+      child: CustomPaint(
+        painter: _LogoutSheetPattern(
+          color: theme.colorScheme.primary.withAlpha(dark ? 60 : 38),
+        ),
+        child: child,
+      ),
+    );
+  }
+}
+
+class _LogoutSheetPattern extends CustomPainter {
+  const _LogoutSheetPattern({required this.color});
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final stroke = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.2;
+    final fill = Paint()..color = color.withValues(alpha: color.a * 0.3);
+    canvas.save();
+    canvas.clipRect(Offset.zero & size);
+
+    // Stepped diagonal ribbons occupy the upper-right edge.
+    for (var index = 0; index < 4; index++) {
+      final inset = index * 22.0;
+      final ribbon = Path()
+        ..moveTo(size.width - 148 + inset, -20)
+        ..lineTo(size.width - 64 + inset, 68)
+        ..quadraticBezierTo(
+          size.width - 52 + inset,
+          80,
+          size.width - 40 + inset,
+          68,
+        )
+        ..lineTo(size.width + 24, 8 + inset);
+      canvas.drawPath(ribbon, stroke);
+    }
+
+    // A broad, soft wave anchors the opposite corner.
+    final wave = Path()
+      ..moveTo(-20, size.height - 100)
+      ..cubicTo(
+        size.width * 0.2,
+        size.height - 128,
+        size.width * 0.24,
+        size.height - 12,
+        size.width * 0.58,
+        size.height + 20,
+      );
+    final waveFill = Path.from(wave)
+      ..lineTo(-20, size.height + 20)
+      ..close();
+    canvas.drawPath(waveFill, fill);
+    canvas.drawPath(wave, stroke);
+
+    final diamond = Path()
+      ..moveTo(size.width - 58, 105)
+      ..lineTo(size.width - 44, 125)
+      ..lineTo(size.width - 58, 145)
+      ..lineTo(size.width - 72, 125)
+      ..close();
+    canvas.drawPath(diamond, fill);
+    canvas.drawPath(diamond, stroke);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_LogoutSheetPattern oldDelegate) =>
+      color != oldDelegate.color;
 }
 
 class _LogoutConfirmationSheet extends StatelessWidget {

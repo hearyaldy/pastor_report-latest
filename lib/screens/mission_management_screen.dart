@@ -1,8 +1,9 @@
+import 'package:pastor_report/widgets/navigation_page_design.dart';
+import 'package:pastor_report/widgets/statistic_card.dart';
 // lib/screens/mission_management_screen.dart
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:pastor_report/models/mission_model.dart';
-import 'package:pastor_report/models/union_model.dart';
 import 'package:pastor_report/providers/mission_provider.dart';
 import 'package:pastor_report/providers/union_provider.dart';
 import 'package:pastor_report/utils/web_wrapper.dart';
@@ -23,8 +24,10 @@ class _MissionManagementScreenState extends State<MissionManagementScreen> {
     super.initState();
     // Load missions when screen initializes
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final missionProvider =
-          Provider.of<MissionProvider>(context, listen: false);
+      final missionProvider = Provider.of<MissionProvider>(
+        context,
+        listen: false,
+      );
       // Use cached loading to reduce unnecessary database reads
       missionProvider.loadMissions(forceRefresh: false);
       Provider.of<UnionProvider>(context, listen: false).loadUnions();
@@ -38,9 +41,9 @@ class _MissionManagementScreenState extends State<MissionManagementScreen> {
       return mission.name.toLowerCase().contains(_searchQuery.toLowerCase()) ||
           (mission.code?.toLowerCase().contains(_searchQuery.toLowerCase()) ??
               false) ||
-          (mission.description
-                  ?.toLowerCase()
-                  .contains(_searchQuery.toLowerCase()) ??
+          (mission.description?.toLowerCase().contains(
+                _searchQuery.toLowerCase(),
+              ) ??
               false);
     }).toList();
   }
@@ -52,23 +55,27 @@ class _MissionManagementScreenState extends State<MissionManagementScreen> {
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
-      body: WebWrapper(child: RefreshIndicator(
-        onRefresh: () async {
-          final missionProvider =
-              Provider.of<MissionProvider>(context, listen: false);
-          // Force refresh on pull-to-refresh to get latest data
-          await missionProvider.loadMissions(forceRefresh: true);
-        },
-        child: CustomScrollView(
-          slivers: [
-            _buildModernAppBar(),
-            _buildSearchAndFilter(),
-            _buildStatsCards(),
-            _buildMissionsList(),
-            const SliverToBoxAdapter(child: SizedBox(height: 100)),
-          ],
+      body: WebWrapper(
+        child: RefreshIndicator(
+          onRefresh: () async {
+            final missionProvider = Provider.of<MissionProvider>(
+              context,
+              listen: false,
+            );
+            // Force refresh on pull-to-refresh to get latest data
+            await missionProvider.loadMissions(forceRefresh: true);
+          },
+          child: CustomScrollView(
+            slivers: [
+              _buildModernAppBar(),
+              _buildSearchAndFilter(),
+              _buildStatsCards(),
+              _buildMissionsList(),
+              const SliverToBoxAdapter(child: SizedBox(height: 100)),
+            ],
+          ),
         ),
-      )),
+      ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _showAddMissionDialog,
         backgroundColor: colorScheme.primary,
@@ -117,8 +124,11 @@ class _MissionManagementScreenState extends State<MissionManagementScreen> {
                           color: Colors.white.withOpacity(0.2),
                           borderRadius: BorderRadius.circular(12),
                         ),
-                        child: const Icon(Icons.public,
-                            size: 28, color: Colors.white),
+                        child: const Icon(
+                          Icons.public,
+                          size: 28,
+                          color: Colors.white,
+                        ),
                       ),
                       const SizedBox(width: 16),
                       Expanded(
@@ -156,8 +166,10 @@ class _MissionManagementScreenState extends State<MissionManagementScreen> {
           icon: const Icon(Icons.refresh),
           tooltip: 'Refresh',
           onPressed: () {
-            final missionProvider =
-                Provider.of<MissionProvider>(context, listen: false);
+            final missionProvider = Provider.of<MissionProvider>(
+              context,
+              listen: false,
+            );
             // Force refresh when manually clicking refresh button
             missionProvider.loadMissions(forceRefresh: true);
           },
@@ -179,8 +191,9 @@ class _MissionManagementScreenState extends State<MissionManagementScreen> {
                 borderRadius: BorderRadius.circular(12),
                 boxShadow: [
                   BoxShadow(
-                    color:
-                        Theme.of(context).colorScheme.shadow.withOpacity(0.1),
+                    color: Theme.of(
+                      context,
+                    ).colorScheme.shadow.withOpacity(0.1),
                     blurRadius: 10,
                     offset: const Offset(0, 4),
                   ),
@@ -190,8 +203,10 @@ class _MissionManagementScreenState extends State<MissionManagementScreen> {
                 onChanged: (value) => setState(() => _searchQuery = value),
                 decoration: InputDecoration(
                   hintText: 'Search missions...',
-                  prefixIcon: Icon(Icons.search,
-                      color: Theme.of(context).colorScheme.primary),
+                  prefixIcon: Icon(
+                    Icons.search,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
                   suffixIcon: _searchQuery.isNotEmpty
                       ? IconButton(
                           icon: const Icon(Icons.clear, size: 20),
@@ -220,24 +235,21 @@ class _MissionManagementScreenState extends State<MissionManagementScreen> {
 
           return Container(
             padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Row(
+            child: ResponsiveCardGrid(
+              minCardWidth: 130,
+              maxColumns: 2,
               children: [
-                Expanded(
-                  child: _buildStatCard(
-                    'Total Missions',
-                    totalMissions.toString(),
-                    Icons.public,
-                    Colors.blue,
-                  ),
+                _buildStatCard(
+                  'Total Missions',
+                  totalMissions.toString(),
+                  Icons.public,
+                  Colors.blue,
                 ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: _buildStatCard(
-                    'Active Missions',
-                    activeMissions.toString(),
-                    Icons.check_circle,
-                    Colors.green,
-                  ),
+                _buildStatCard(
+                  'Active Missions',
+                  activeMissions.toString(),
+                  Icons.check_circle,
+                  Colors.green,
                 ),
               ],
             ),
@@ -248,59 +260,17 @@ class _MissionManagementScreenState extends State<MissionManagementScreen> {
   }
 
   Widget _buildStatCard(
-      String title, String value, IconData icon, Color color) {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: Theme.of(context).colorScheme.shadow.withOpacity(0.1),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Column(
-        children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: color.withOpacity(0.1),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Icon(icon, color: color, size: 24),
-              ),
-              const Spacer(),
-              Text(
-                value,
-                style: TextStyle(
-                  fontSize: 24,
-                  fontWeight: FontWeight.bold,
-                  color: color,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: Text(
-              title,
-              style: TextStyle(
-                fontSize: 14,
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+    String title,
+    String value,
+    IconData icon,
+    Color color,
+  ) => StatisticCard(
+    label: title,
+    value: value,
+    icon: icon,
+    accent: color,
+    valueFontSize: 32,
+  );
 
   Widget _buildMissionsList() {
     return SliverToBoxAdapter(
@@ -345,10 +315,9 @@ class _MissionManagementScreenState extends State<MissionManagementScreen> {
                         : 'Tap the + button to add your first mission',
                     style: TextStyle(
                       fontSize: 14,
-                      color: Theme.of(context)
-                          .colorScheme
-                          .onSurfaceVariant
-                          .withOpacity(0.7),
+                      color: Theme.of(
+                        context,
+                      ).colorScheme.onSurfaceVariant.withOpacity(0.7),
                     ),
                     textAlign: TextAlign.center,
                   ),
@@ -428,9 +397,9 @@ class _MissionManagementScreenState extends State<MissionManagementScreen> {
                             'Code: ${mission.code}',
                             style: TextStyle(
                               fontSize: 14,
-                              color: Theme.of(context)
-                                  .colorScheme
-                                  .onSurfaceVariant,
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.onSurfaceVariant,
                               fontWeight: FontWeight.w500,
                             ),
                           ),
@@ -438,9 +407,10 @@ class _MissionManagementScreenState extends State<MissionManagementScreen> {
                       ),
                     ),
                     PopupMenuButton<String>(
-                      icon: Icon(Icons.more_vert,
-                          color:
-                              Theme.of(context).colorScheme.onSurfaceVariant),
+                      icon: Icon(
+                        Icons.more_vert,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
                       onSelected: (value) {
                         if (value == 'edit') {
                           _showEditMissionDialog(mission);
@@ -463,15 +433,21 @@ class _MissionManagementScreenState extends State<MissionManagementScreen> {
                           value: 'delete',
                           child: Builder(
                             builder: (context) {
-                              final errorColor =
-                                  Theme.of(context).colorScheme.error;
+                              final errorColor = Theme.of(
+                                context,
+                              ).colorScheme.error;
                               return Row(
                                 children: [
-                                  Icon(Icons.delete,
-                                      size: 20, color: errorColor),
+                                  Icon(
+                                    Icons.delete,
+                                    size: 20,
+                                    color: errorColor,
+                                  ),
                                   const SizedBox(width: 12),
-                                  Text('Delete',
-                                      style: TextStyle(color: errorColor)),
+                                  Text(
+                                    'Delete',
+                                    style: TextStyle(color: errorColor),
+                                  ),
                                 ],
                               );
                             },
@@ -487,8 +463,9 @@ class _MissionManagementScreenState extends State<MissionManagementScreen> {
                   Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color:
-                          Theme.of(context).colorScheme.surfaceContainerHighest,
+                      color: Theme.of(
+                        context,
+                      ).colorScheme.surfaceContainerHighest,
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: Text(
@@ -610,14 +587,18 @@ class _MissionManagementScreenState extends State<MissionManagementScreen> {
                             unionId: selectedUnionId,
                           );
 
-                          Provider.of<MissionProvider>(context, listen: false)
-                              .addMission(mission);
+                          Provider.of<MissionProvider>(
+                            context,
+                            listen: false,
+                          ).addMission(mission);
                           Navigator.pop(context);
                         } else {
                           ScaffoldMessenger.of(context).showSnackBar(
                             const SnackBar(
-                                content: Text(
-                                    'Please fill in all required fields')),
+                              content: Text(
+                                'Please fill in all required fields',
+                              ),
+                            ),
                           );
                         }
                       },
@@ -673,8 +654,9 @@ class _MissionManagementScreenState extends State<MissionManagementScreen> {
   void _showEditMissionDialog(Mission mission) {
     final nameController = TextEditingController(text: mission.name);
     final codeController = TextEditingController(text: mission.code);
-    final descriptionController =
-        TextEditingController(text: mission.description ?? '');
+    final descriptionController = TextEditingController(
+      text: mission.description ?? '',
+    );
     String? selectedUnionId = mission.unionId;
 
     showModalBottomSheet(
@@ -774,14 +756,18 @@ class _MissionManagementScreenState extends State<MissionManagementScreen> {
                             createdAt: mission.createdAt,
                           );
 
-                          Provider.of<MissionProvider>(context, listen: false)
-                              .updateMission(updatedMission);
+                          Provider.of<MissionProvider>(
+                            context,
+                            listen: false,
+                          ).updateMission(updatedMission);
                           Navigator.pop(context);
                         } else {
                           ScaffoldMessenger.of(context).showSnackBar(
                             const SnackBar(
-                                content: Text(
-                                    'Please fill in all required fields')),
+                              content: Text(
+                                'Please fill in all required fields',
+                              ),
+                            ),
                           );
                         }
                       },
@@ -806,7 +792,8 @@ class _MissionManagementScreenState extends State<MissionManagementScreen> {
       builder: (context) => AlertDialog(
         title: const Text('Delete Mission'),
         content: Text(
-            'Are you sure you want to delete ${mission.name}?\n\nThis will also delete all departments in this mission. This action cannot be undone.'),
+          'Are you sure you want to delete ${mission.name}?\n\nThis will also delete all departments in this mission. This action cannot be undone.',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
@@ -814,8 +801,10 @@ class _MissionManagementScreenState extends State<MissionManagementScreen> {
           ),
           TextButton(
             onPressed: () {
-              Provider.of<MissionProvider>(context, listen: false)
-                  .deleteMission(mission.id);
+              Provider.of<MissionProvider>(
+                context,
+                listen: false,
+              ).deleteMission(mission.id);
               Navigator.pop(context);
             },
             child: Text('DELETE', style: TextStyle(color: errorColor)),

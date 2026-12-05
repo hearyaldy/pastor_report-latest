@@ -1,3 +1,5 @@
+import 'package:pastor_report/widgets/navigation_page_design.dart';
+import 'package:pastor_report/widgets/statistic_card.dart';
 import 'package:pastor_report/utils/collection_totals.dart';
 import 'dart:io';
 import 'package:flutter/material.dart';
@@ -54,8 +56,11 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen>
   // Cache for user names to avoid repeated lookups
   final Map<String, String> _userNameCache = {};
 
-  DateTime _selectedMonth =
-      DateTime(DateTime.now().year, DateTime.now().month, 1);
+  DateTime _selectedMonth = DateTime(
+    DateTime.now().year,
+    DateTime.now().month,
+    1,
+  );
   String? _selectedMissionId;
   String? _selectedRegionId;
   String? _selectedDistrictId;
@@ -116,7 +121,9 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen>
         _regions = futures[1] as List<Region>;
         _districts = futures[2] as List<District>;
         _churches = futures[3] != null ? [futures[3] as Church] : [];
-      } else if (user?.isAdmin == false && user?.mission != null && user!.mission!.isNotEmpty) {
+      } else if (user?.isAdmin == false &&
+          user?.mission != null &&
+          user!.mission!.isNotEmpty) {
         // Mission-scoped roles (missionAdmin, ministerialSecretary, officer, director)
         // load only their own mission's data.
         _selectedMissionId ??= user.mission;
@@ -151,33 +158,70 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen>
 
       // Fetch within the account's scope, choose one church/month record,
       // validate assignments, then apply the visible filters.
-      if (user?.userRole == UserRole.districtPastor || user?.userRole == UserRole.churchTreasurer) {
-        final copies = await Future.wait(_churches.map((church) => _reportService.getReportsByChurch(church.id)));
+      if (user?.userRole == UserRole.districtPastor ||
+          user?.userRole == UserRole.churchTreasurer) {
+        final copies = await Future.wait(
+          _churches.map(
+            (church) => _reportService.getReportsByChurch(church.id),
+          ),
+        );
         _reports = copies.expand((items) => items).toList();
       } else {
-        _reports = await _reportService.getReportsByMonth(_selectedMonth, missionId: _selectedMissionId);
+        _reports = await _reportService.getReportsByMonth(
+          _selectedMonth,
+          missionId: _selectedMissionId,
+        );
       }
       final selected = selectCollectionReports(_reports);
       final prepared = <FinancialReport>[];
       final reviewIssues = <String>{};
-      for (final mission in _missions.where((mission) => _selectedMissionId == null || mission.id == _selectedMissionId)) {
-        final districtIds = _districts.where((district) => district.missionId == mission.id).map((district) => district.id).toSet();
-        final missionChurches = _churches.where((church) => church.missionId == mission.id || (church.missionId == null && districtIds.contains(church.districtId))).toList();
-        final selection = prepareCollectionReports(selected, missionChurches, _districts.where((district) => districtIds.contains(district.id)).toList(), [mission.id, mission.name]);
+      for (final mission in _missions.where(
+        (mission) =>
+            _selectedMissionId == null || mission.id == _selectedMissionId,
+      )) {
+        final districtIds = _districts
+            .where((district) => district.missionId == mission.id)
+            .map((district) => district.id)
+            .toSet();
+        final missionChurches = _churches
+            .where(
+              (church) =>
+                  church.missionId == mission.id ||
+                  (church.missionId == null &&
+                      districtIds.contains(church.districtId)),
+            )
+            .toList();
+        final selection = prepareCollectionReports(
+          selected,
+          missionChurches,
+          _districts
+              .where((district) => districtIds.contains(district.id))
+              .toList(),
+          [mission.id, mission.name],
+        );
         prepared.addAll(selection.reports);
         reviewIssues.addAll(selection.issues);
       }
       _collectionReviewCount = reviewIssues.length;
-      _reports = prepared.where((report) => report.month.year == _selectedMonth.year && report.month.month == _selectedMonth.month &&
-          (_selectedDistrictId == null || report.districtId == _selectedDistrictId) &&
-          (_selectedChurchId == null || report.churchId == _selectedChurchId) &&
-          (_selectedRegionId == null || report.regionId == _selectedRegionId)).toList();
+      _reports = prepared
+          .where(
+            (report) =>
+                report.month.year == _selectedMonth.year &&
+                report.month.month == _selectedMonth.month &&
+                (_selectedDistrictId == null ||
+                    report.districtId == _selectedDistrictId) &&
+                (_selectedChurchId == null ||
+                    report.churchId == _selectedChurchId) &&
+                (_selectedRegionId == null ||
+                    report.regionId == _selectedRegionId),
+          )
+          .toList();
       _reports.sort((a, b) => b.totalFinancial.compareTo(a.totalFinancial));
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error loading data: $e')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Error loading data: $e')));
       }
     } finally {
       if (mounted) {
@@ -223,8 +267,11 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen>
 
   void _changeMonth(int delta) {
     setState(() {
-      _selectedMonth =
-          DateTime(_selectedMonth.year, _selectedMonth.month + delta, 1);
+      _selectedMonth = DateTime(
+        _selectedMonth.year,
+        _selectedMonth.month + delta,
+        1,
+      );
     });
     _loadData();
   }
@@ -299,7 +346,8 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen>
               Text(
                 'You do not have permission to view financial reports',
                 style: TextStyle(
-                    color: Theme.of(context).textTheme.bodySmall?.color),
+                  color: Theme.of(context).textTheme.bodySmall?.color,
+                ),
               ),
             ],
           ),
@@ -309,11 +357,7 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen>
 
     // Check if tab controller is initialized
     if (_tabController == null) {
-      return const Scaffold(
-        body: Center(
-          child: CircularProgressIndicator(),
-        ),
-      );
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
     final totals = collectionTotals(_reports);
@@ -332,169 +376,197 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen>
               label: const Text('Add Report'),
             )
           : null,
-      body: WebWrapper(child: NestedScrollView(
-        headerSliverBuilder: (context, innerBoxIsScrolled) {
-          return [
-            SliverAppBar(
-              expandedHeight: 160,
-              pinned: true,
-              elevation: 0,
-              backgroundColor: AppColors.primaryLight,
-              foregroundColor: Colors.white,
-              flexibleSpace: FlexibleSpaceBar(
-                background: Container(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [
-                        AppColors.primaryLight,
-                        AppColors.primaryLight.withValues(alpha: 0.9),
-                        AppColors.primaryDark,
-                      ],
+      body: WebWrapper(
+        child: NestedScrollView(
+          headerSliverBuilder: (context, innerBoxIsScrolled) {
+            return [
+              SliverAppBar(
+                expandedHeight: 160,
+                pinned: true,
+                elevation: 0,
+                backgroundColor: AppColors.primaryLight,
+                foregroundColor: Colors.white,
+                flexibleSpace: FlexibleSpaceBar(
+                  background: Container(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [
+                          AppColors.primaryLight,
+                          AppColors.primaryLight.withValues(alpha: 0.9),
+                          AppColors.primaryDark,
+                        ],
+                      ),
+                    ),
+                    child: SafeArea(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 20, 20, 60),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          children: [
+                            Row(
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.all(12),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white.withValues(alpha: 0.2),
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: const Icon(
+                                    Icons.assessment,
+                                    size: 28,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                                const SizedBox(width: 16),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        'Financial Reports',
+                                        style: TextStyle(
+                                          fontSize: 24,
+                                          fontWeight: FontWeight.bold,
+                                          color: Theme.of(context).cardColor,
+                                        ),
+                                      ),
+                                      Text(
+                                        'Tithe & offerings analytics',
+                                        style: TextStyle(
+                                          fontSize: 14,
+                                          color: Colors.white70,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
                   ),
-                  child: SafeArea(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 20, 20, 60),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        children: [
-                          Row(
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.all(12),
-                                decoration: BoxDecoration(
-                                  color: Colors.white.withValues(alpha: 0.2),
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                child: const Icon(Icons.assessment,
-                                    size: 28, color: Colors.white),
-                              ),
-                              const SizedBox(width: 16),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      'Financial Reports',
-                                      style: TextStyle(
-                                        fontSize: 24,
-                                        fontWeight: FontWeight.bold,
-                                        color: Theme.of(context).cardColor,
-                                      ),
-                                    ),
-                                    Text(
-                                      'Tithe & offerings analytics',
-                                      style: TextStyle(
-                                        fontSize: 14,
-                                        color: Colors.white70,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
+                ),
+                bottom: PreferredSize(
+                  preferredSize: const Size.fromHeight(56),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 8,
+                    ),
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.15),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: TabBar(
+                        controller: _tabController!,
+                        indicatorSize: TabBarIndicatorSize.tab,
+                        indicator: BoxDecoration(
+                          color: Theme.of(context).cardColor,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        labelColor: AppColors.primaryLight,
+                        unselectedLabelColor: Colors.white,
+                        labelStyle: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                        ),
+                        tabs: const [
+                          Tab(
+                            icon: Icon(Icons.dashboard, size: 18),
+                            text: 'Dashboard',
+                            height: 48,
+                          ),
+                          Tab(
+                            icon: Icon(Icons.list_alt, size: 18),
+                            text: 'All Reports',
+                            height: 48,
                           ),
                         ],
                       ),
                     ),
                   ),
                 ),
-              ),
-              bottom: PreferredSize(
-                preferredSize: const Size.fromHeight(56),
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: TabBar(
-                      controller: _tabController!,
-                      indicatorSize: TabBarIndicatorSize.tab,
-                      indicator: BoxDecoration(
-                        color: Theme.of(context).cardColor,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      labelColor: AppColors.primaryLight,
-                      unselectedLabelColor: Colors.white,
-                      labelStyle: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                      ),
-                      tabs: const [
-                        Tab(
-                          icon: Icon(Icons.dashboard, size: 18),
-                          text: 'Dashboard',
-                          height: 48,
-                        ),
-                        Tab(
-                          icon: Icon(Icons.list_alt, size: 18),
-                          text: 'All Reports',
-                          height: 48,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              actions: [
-                // Export button with loading state
-                _isExporting
-                    ? Padding(
-                        padding: const EdgeInsets.all(16.0),
-                        child: SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Theme.of(context).cardColor,
+                actions: [
+                  // Export button with loading state
+                  _isExporting
+                      ? Padding(
+                          padding: const EdgeInsets.all(16.0),
+                          child: SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Theme.of(context).cardColor,
+                            ),
                           ),
+                        )
+                      : IconButton(
+                          icon: const Icon(Icons.download),
+                          tooltip: 'Export Reports',
+                          onPressed: _reports.isEmpty
+                              ? null
+                              : _showExportConfirmation,
                         ),
-                      )
-                    : IconButton(
-                        icon: const Icon(Icons.download),
-                        tooltip: 'Export Reports',
-                        onPressed:
-                            _reports.isEmpty ? null : _showExportConfirmation,
-                      ),
-                IconButton(
-                  icon: const Icon(Icons.refresh),
-                  tooltip: 'Refresh',
-                  onPressed: _loadData,
-                ),
-              ],
-            ),
-          ];
-        },
-        body: TabBarView(
-          controller: _tabController!,
-          children: [
-            // Dashboard Tab (existing content)
-            RefreshIndicator(
-              onRefresh: _loadData,
-              child: CustomScrollView(
-                slivers: [
-                  _buildMonthSelector(),
-                  _buildFilters(),
-                  if (_collectionReviewCount > 0) SliverToBoxAdapter(child: Padding(padding: const EdgeInsets.all(16), child: Text('Assignment review required: $_collectionReviewCount report(s) excluded.'))),
-                  const SliverToBoxAdapter(child: Padding(padding: EdgeInsets.symmetric(horizontal: 16), child: Text('Approved reports take priority, then submitted, then drafts. Draft-only amounts are provisional.'))),
-                  _buildFinancialSummary(
-                      totalTithe, totalOfferings, totalSpecial, grandTotal),
-                  _buildReportsList(),
-                  const SliverToBoxAdapter(child: SizedBox(height: 100)),
+                  IconButton(
+                    icon: const Icon(Icons.refresh),
+                    tooltip: 'Refresh',
+                    onPressed: _loadData,
+                  ),
                 ],
               ),
-            ),
-            // All Reports Tab
-            FinancialReportsAllTab(),
-          ],
+            ];
+          },
+          body: TabBarView(
+            controller: _tabController!,
+            children: [
+              // Dashboard Tab (existing content)
+              RefreshIndicator(
+                onRefresh: _loadData,
+                child: CustomScrollView(
+                  slivers: [
+                    _buildMonthSelector(),
+                    _buildFilters(),
+                    if (_collectionReviewCount > 0)
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: Text(
+                            'Assignment review required: $_collectionReviewCount report(s) excluded.',
+                          ),
+                        ),
+                      ),
+                    const SliverToBoxAdapter(
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 16),
+                        child: Text(
+                          'Approved reports take priority, then submitted, then drafts. Draft-only amounts are provisional.',
+                        ),
+                      ),
+                    ),
+                    _buildFinancialSummary(
+                      totalTithe,
+                      totalOfferings,
+                      totalSpecial,
+                      grandTotal,
+                    ),
+                    _buildReportsList(),
+                    const SliverToBoxAdapter(child: SizedBox(height: 100)),
+                  ],
+                ),
+              ),
+              // All Reports Tab
+              FinancialReportsAllTab(),
+            ],
+          ),
         ),
-      )),
+      ),
     );
   }
 
@@ -561,6 +633,16 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen>
   Widget _buildFilters() {
     final user = Provider.of<AuthProvider>(context, listen: false).user;
     final isDistrictPastor = user?.userRole == UserRole.districtPastor;
+    // Mission-level leadership (missionAdmin, ministerialSecretary, officer,
+    // director) is locked to their own mission — same scoping as _loadData's
+    // "mission-scoped roles" branch — so they must not get a Mission
+    // dropdown listing every mission in the app.
+    final isMissionScoped =
+        !isDistrictPastor &&
+        user?.userRole != UserRole.churchTreasurer &&
+        user?.isAdmin == false &&
+        user?.mission != null &&
+        user!.mission!.isNotEmpty;
 
     return SliverToBoxAdapter(
       child: Container(
@@ -574,61 +656,101 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen>
                 padding: const EdgeInsets.symmetric(vertical: 8),
                 child: Row(
                   children: [
-                    Icon(Icons.location_city,
-                        size: 18,
-                        color: Theme.of(context).colorScheme.primary),
+                    Icon(
+                      Icons.location_city,
+                      size: 18,
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
                     const SizedBox(width: 8),
                     Chip(
                       label: Text(
                         _districts.isNotEmpty
                             ? _districts
-                                .firstWhere(
+                                  .firstWhere(
                                     (d) => d.id == _selectedDistrictId,
-                                    orElse: () => _districts.first)
-                                .name
+                                    orElse: () => _districts.first,
+                                  )
+                                  .name
                             : (user?.district ?? 'My District'),
                         style: TextStyle(
                           color: Theme.of(context).colorScheme.primary,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
-                      backgroundColor: Theme.of(context)
-                          .colorScheme
-                          .primary
-                          .withValues(alpha: 0.1),
+                      backgroundColor: Theme.of(
+                        context,
+                      ).colorScheme.primary.withValues(alpha: 0.1),
                       side: BorderSide(
-                          color: Theme.of(context)
-                              .colorScheme
-                              .primary
-                              .withValues(alpha: 0.3)),
+                        color: Theme.of(
+                          context,
+                        ).colorScheme.primary.withValues(alpha: 0.3),
+                      ),
                     ),
                   ],
                 ),
               ),
             ] else ...[
-              // Mission selector
-              _buildFilterDropdown(
-                'Mission',
-                _selectedMissionId,
-                [
-                  const DropdownMenuItem(
-                      value: null, child: Text('All Missions')),
-                  ..._missions.map((m) => DropdownMenuItem(
+              // Mission-level leadership: fixed mission label — no dropdown,
+              // so they can't browse into other missions' data.
+              if (isMissionScoped) ...[
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.business,
+                        size: 18,
+                        color: Theme.of(context).colorScheme.primary,
+                      ),
+                      const SizedBox(width: 8),
+                      Chip(
+                        label: Text(
+                          _missionService.getMissionNameById(user.mission),
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.primary,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        backgroundColor: Theme.of(
+                          context,
+                        ).colorScheme.primary.withValues(alpha: 0.1),
+                        side: BorderSide(
+                          color: Theme.of(
+                            context,
+                          ).colorScheme.primary.withValues(alpha: 0.3),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ] else
+                // Mission selector — Admin/Super Admin only
+                _buildFilterDropdown(
+                  'Mission',
+                  _selectedMissionId,
+                  [
+                    const DropdownMenuItem(
+                      value: null,
+                      child: Text('All Missions'),
+                    ),
+                    ..._missions.map(
+                      (m) => DropdownMenuItem(
                         value: m.id,
                         child: Text(m.name, overflow: TextOverflow.ellipsis),
-                      )),
-                ],
-                (value) {
-                  setState(() {
-                    _selectedMissionId = value;
-                    _selectedRegionId = null;
-                    _selectedDistrictId = null;
-                    _selectedChurchId = null;
-                  });
-                  _loadData();
-                },
-                Icons.business,
-              ),
+                      ),
+                    ),
+                  ],
+                  (value) {
+                    setState(() {
+                      _selectedMissionId = value;
+                      _selectedRegionId = null;
+                      _selectedDistrictId = null;
+                      _selectedChurchId = null;
+                    });
+                    _loadData();
+                  },
+                  Icons.business,
+                ),
               const SizedBox(height: 12),
               Row(
                 children: [
@@ -638,16 +760,24 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen>
                       _selectedRegionId,
                       [
                         const DropdownMenuItem(
-                            value: null, child: Text('All Regions')),
+                          value: null,
+                          child: Text('All Regions'),
+                        ),
                         ..._regions
-                            .where((r) =>
-                                _selectedMissionId == null ||
-                                r.missionId == _selectedMissionId)
-                            .map((r) => DropdownMenuItem(
-                                  value: r.id,
-                                  child: Text(r.name,
-                                      overflow: TextOverflow.ellipsis),
-                                )),
+                            .where(
+                              (r) =>
+                                  _selectedMissionId == null ||
+                                  r.missionId == _selectedMissionId,
+                            )
+                            .map(
+                              (r) => DropdownMenuItem(
+                                value: r.id,
+                                child: Text(
+                                  r.name,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ),
                       ],
                       (value) {
                         setState(() {
@@ -667,16 +797,24 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen>
                       _selectedDistrictId,
                       [
                         const DropdownMenuItem(
-                            value: null, child: Text('All Districts')),
+                          value: null,
+                          child: Text('All Districts'),
+                        ),
                         ..._districts
-                            .where((d) =>
-                                _selectedRegionId == null ||
-                                d.regionId == _selectedRegionId)
-                            .map((d) => DropdownMenuItem(
-                                  value: d.id,
-                                  child: Text(d.name,
-                                      overflow: TextOverflow.ellipsis),
-                                )),
+                            .where(
+                              (d) =>
+                                  _selectedRegionId == null ||
+                                  d.regionId == _selectedRegionId,
+                            )
+                            .map(
+                              (d) => DropdownMenuItem(
+                                value: d.id,
+                                child: Text(
+                                  d.name,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ),
                       ],
                       (value) {
                         setState(() {
@@ -698,18 +836,26 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen>
               _selectedChurchId,
               [
                 const DropdownMenuItem(
-                    value: null, child: Text('All Churches')),
+                  value: null,
+                  child: Text('All Churches'),
+                ),
                 ..._churches
-                    .where((c) =>
-                        (_selectedDistrictId == null ||
-                            c.districtId == _selectedDistrictId) &&
-                        (_selectedRegionId == null ||
-                            c.regionId == _selectedRegionId))
-                    .map((c) => DropdownMenuItem(
-                          value: c.id,
-                          child: Text(c.churchName,
-                              overflow: TextOverflow.ellipsis),
-                        )),
+                    .where(
+                      (c) =>
+                          (_selectedDistrictId == null ||
+                              c.districtId == _selectedDistrictId) &&
+                          (_selectedRegionId == null ||
+                              c.regionId == _selectedRegionId),
+                    )
+                    .map(
+                      (c) => DropdownMenuItem(
+                        value: c.id,
+                        child: Text(
+                          c.churchName,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ),
               ],
               (value) {
                 setState(() => _selectedChurchId = value);
@@ -749,8 +895,10 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen>
           labelText: label,
           prefixIcon: Icon(icon, size: 20, color: AppColors.primaryLight),
           border: InputBorder.none,
-          contentPadding:
-              const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: 12,
+          ),
         ),
         items: items,
         onChanged: onChanged,
@@ -759,7 +907,11 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen>
   }
 
   Widget _buildFinancialSummary(
-      double tithe, double offerings, double special, double total) {
+    double tithe,
+    double offerings,
+    double special,
+    double total,
+  ) {
     return SliverToBoxAdapter(
       child: Container(
         padding: const EdgeInsets.all(16),
@@ -772,10 +924,7 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen>
                 gradient: LinearGradient(
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
-                  colors: [
-                    AppColors.primaryLight,
-                    AppColors.primaryDark,
-                  ],
+                  colors: [AppColors.primaryLight, AppColors.primaryDark],
                 ),
                 borderRadius: BorderRadius.circular(20),
                 boxShadow: [
@@ -790,10 +939,7 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen>
                 children: [
                   const Text(
                     'Total Collection',
-                    style: TextStyle(
-                      fontSize: 16,
-                      color: Colors.white70,
-                    ),
+                    style: TextStyle(fontSize: 16, color: Colors.white70),
                   ),
                   const SizedBox(height: 8),
                   Text(
@@ -809,36 +955,30 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen>
             ),
             const SizedBox(height: 16),
             // Breakdown Cards
-            Row(
+            ResponsiveCardGrid(
+              minCardWidth: 210,
+              maxColumns: 3,
               children: [
-                Expanded(
-                  child: _buildBreakdownCard(
-                    'Tithe',
-                    tithe,
-                    Icons.account_balance,
-                    Colors.blue,
-                    total > 0 ? (tithe / total * 100) : 0,
-                  ),
+                _buildBreakdownCard(
+                  'Tithe',
+                  tithe,
+                  Icons.account_balance,
+                  Colors.blue,
+                  total > 0 ? (tithe / total * 100) : 0,
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: _buildBreakdownCard(
-                    'Offerings',
-                    offerings,
-                    Icons.volunteer_activism,
-                    Colors.green,
-                    total > 0 ? (offerings / total * 100) : 0,
-                  ),
+                _buildBreakdownCard(
+                  'Offerings',
+                  offerings,
+                  Icons.volunteer_activism,
+                  Colors.green,
+                  total > 0 ? (offerings / total * 100) : 0,
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: _buildBreakdownCard(
-                    'Special & Custom',
-                    special,
-                    Icons.card_giftcard,
-                    Colors.orange,
-                    total > 0 ? (special / total * 100) : 0,
-                  ),
+                _buildBreakdownCard(
+                  'Special & Custom',
+                  special,
+                  Icons.card_giftcard,
+                  Colors.orange,
+                  total > 0 ? (special / total * 100) : 0,
                 ),
               ],
             ),
@@ -848,54 +988,20 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen>
     );
   }
 
-  Widget _buildBreakdownCard(String title, double amount, IconData icon,
-      Color color, double percentage) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Column(
-        children: [
-          Icon(icon, color: color, size: 28),
-          const SizedBox(height: 8),
-          Text(
-            'RM ${amount.toStringAsFixed(0)}',
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.bold,
-              color: color,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            title,
-            style: TextStyle(
-              fontSize: 11,
-              color: Theme.of(context).textTheme.bodySmall?.color,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            '${percentage.toStringAsFixed(0)}%',
-            style: TextStyle(
-              fontSize: 10,
-              fontWeight: FontWeight.bold,
-              color: color,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+  Widget _buildBreakdownCard(
+    String title,
+    double amount,
+    IconData icon,
+    Color color,
+    double percentage,
+  ) => StatisticCard(
+    label: title,
+    value: 'RM ${amount.toStringAsFixed(0)}',
+    icon: icon,
+    accent: color,
+    valueFontSize: 22,
+    supportingText: '${percentage.toStringAsFixed(0)}% of collection',
+  );
 
   Widget _buildReportsList() {
     if (_isLoading) {
@@ -910,24 +1016,27 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen>
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(Icons.assessment_outlined,
-                  size: 64, color: Theme.of(context).dividerColor),
+              Icon(
+                Icons.assessment_outlined,
+                size: 64,
+                color: Theme.of(context).dividerColor,
+              ),
               const SizedBox(height: 16),
               Text(
                 'No reports found',
                 style: TextStyle(
-                    fontSize: 18,
-                    color: Theme.of(context).textTheme.bodySmall?.color),
+                  fontSize: 18,
+                  color: Theme.of(context).textTheme.bodySmall?.color,
+                ),
               ),
               const SizedBox(height: 8),
               Text(
                 'No financial reports for ${DateFormat('MMMM yyyy').format(_selectedMonth)}',
                 style: TextStyle(
-                    color: Theme.of(context)
-                        .textTheme
-                        .bodySmall
-                        ?.color
-                        ?.withValues(alpha: 0.7)),
+                  color: Theme.of(
+                    context,
+                  ).textTheme.bodySmall?.color?.withValues(alpha: 0.7),
+                ),
               ),
             ],
           ),
@@ -938,13 +1047,10 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen>
     return SliverPadding(
       padding: const EdgeInsets.all(16),
       sliver: SliverList(
-        delegate: SliverChildBuilderDelegate(
-          (context, index) {
-            final report = _reports[index];
-            return _buildReportCard(report, index + 1);
-          },
-          childCount: _reports.length,
-        ),
+        delegate: SliverChildBuilderDelegate((context, index) {
+          final report = _reports[index];
+          return _buildReportCard(report, index + 1);
+        }, childCount: _reports.length),
       ),
     );
   }
@@ -995,10 +1101,10 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen>
                       decoration: BoxDecoration(
                         color: rank <= 3
                             ? (rank == 1
-                                ? Colors.amber
-                                : rank == 2
-                                    ? Colors.grey[400]
-                                    : Colors.brown[300])
+                                  ? Colors.amber
+                                  : rank == 2
+                                  ? Colors.grey[400]
+                                  : Colors.brown[300])
                             : Colors.grey[200],
                         borderRadius: BorderRadius.circular(10),
                       ),
@@ -1028,21 +1134,22 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen>
                           const SizedBox(height: 4),
                           Row(
                             children: [
-                              Icon(Icons.location_city,
-                                  size: 14,
-                                  color: Theme.of(context)
-                                      .textTheme
-                                      .bodySmall
-                                      ?.color),
+                              Icon(
+                                Icons.location_city,
+                                size: 14,
+                                color: Theme.of(
+                                  context,
+                                ).textTheme.bodySmall?.color,
+                              ),
                               const SizedBox(width: 4),
                               Text(
                                 districtName,
                                 style: TextStyle(
-                                    fontSize: 13,
-                                    color: Theme.of(context)
-                                        .textTheme
-                                        .bodySmall
-                                        ?.color),
+                                  fontSize: 13,
+                                  color: Theme.of(
+                                    context,
+                                  ).textTheme.bodySmall?.color,
+                                ),
                               ),
                             ],
                           ),
@@ -1063,10 +1170,13 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen>
                         const SizedBox(height: 8),
                         Container(
                           padding: const EdgeInsets.symmetric(
-                              horizontal: 8, vertical: 4),
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
                           decoration: BoxDecoration(
-                            color: _getStatusColor(report.status)
-                                .withValues(alpha: 0.1),
+                            color: _getStatusColor(
+                              report.status,
+                            ).withValues(alpha: 0.1),
                             borderRadius: BorderRadius.circular(8),
                           ),
                           child: Text(
@@ -1090,7 +1200,7 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen>
               ),
             ),
           ),
-          
+
           // Expanded content - only shown when expanded
           if (isExpanded) ...[
             const Divider(height: 1),
@@ -1099,20 +1209,34 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen>
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
+                  ResponsiveCardGrid(
+                    minCardWidth: 210,
+                    maxColumns: 3,
                     children: [
-                      Flexible(child: _buildMiniStat('Tithe', report.tithe, Colors.blue)),
-                      const SizedBox(width: 4),
-                      Flexible(child: _buildMiniStat('Offerings', report.offerings, Colors.green)),
-                      const SizedBox(width: 4),
-                      Flexible(child: _buildMiniStat('Special', report.specialOfferings, Colors.orange)),
+                      _buildMiniStat('Tithe', report.tithe, Colors.blue),
+                      _buildMiniStat(
+                        'Offerings',
+                        report.offerings,
+                        Colors.green,
+                      ),
+                      _buildMiniStat(
+                        'Special',
+                        report.specialOfferings,
+                        Colors.orange,
+                      ),
                     ],
                   ),
                   const SizedBox(height: 12),
                   // Submitted by info
                   Row(
                     children: [
-                      Icon(Icons.person, size: 12, color: Theme.of(context).textTheme.bodySmall?.color?.withValues(alpha: 0.7)),
+                      Icon(
+                        Icons.person,
+                        size: 12,
+                        color: Theme.of(
+                          context,
+                        ).textTheme.bodySmall?.color?.withValues(alpha: 0.7),
+                      ),
                       const SizedBox(width: 4),
                       Flexible(
                         child: FutureBuilder<String>(
@@ -1123,7 +1247,9 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen>
                               'Submitted by $userName',
                               style: TextStyle(
                                 fontSize: 10,
-                                color: Theme.of(context).textTheme.bodySmall?.color,
+                                color: Theme.of(
+                                  context,
+                                ).textTheme.bodySmall?.color,
                               ),
                               overflow: TextOverflow.ellipsis,
                             );
@@ -1137,7 +1263,13 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen>
                   if (report.history.isNotEmpty) ...[
                     Row(
                       children: [
-                        Icon(Icons.history, size: 12, color: Theme.of(context).textTheme.bodySmall?.color?.withValues(alpha: 0.7)),
+                        Icon(
+                          Icons.history,
+                          size: 12,
+                          color: Theme.of(
+                            context,
+                          ).textTheme.bodySmall?.color?.withValues(alpha: 0.7),
+                        ),
                         const SizedBox(width: 4),
                         Flexible(
                           child: Text(
@@ -1146,7 +1278,9 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen>
                                 : 'Edited: ${DateFormat('dd MMM, HH:mm').format(report.history.last.editedAt)}',
                             style: TextStyle(
                               fontSize: 10,
-                              color: Theme.of(context).textTheme.bodySmall?.color,
+                              color: Theme.of(
+                                context,
+                              ).textTheme.bodySmall?.color,
                             ),
                             overflow: TextOverflow.ellipsis,
                           ),
@@ -1162,29 +1296,31 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen>
                       decoration: BoxDecoration(
                         color: Theme.of(context).cardColor,
                         borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: Theme.of(context).dividerColor),
+                        border: Border.all(
+                          color: Theme.of(context).dividerColor,
+                        ),
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Row(
                             children: [
-                              Icon(Icons.timeline,
-                                  size: 14,
-                                  color: Theme.of(context)
-                                      .textTheme
-                                      .bodySmall
-                                      ?.color),
+                              Icon(
+                                Icons.timeline,
+                                size: 14,
+                                color: Theme.of(
+                                  context,
+                                ).textTheme.bodySmall?.color,
+                              ),
                               const SizedBox(width: 6),
                               Text(
                                 'Edit History (${report.history.length} entries)',
                                 style: TextStyle(
                                   fontSize: 11,
                                   fontWeight: FontWeight.bold,
-                                  color: Theme.of(context)
-                                      .textTheme
-                                      .bodyMedium
-                                      ?.color,
+                                  color: Theme.of(
+                                    context,
+                                  ).textTheme.bodyMedium?.color,
                                 ),
                               ),
                             ],
@@ -1199,14 +1335,16 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen>
                                   Container(
                                     width: 6,
                                     height: 6,
-                                    margin:
-                                        const EdgeInsets.only(top: 5, right: 8),
+                                    margin: const EdgeInsets.only(
+                                      top: 5,
+                                      right: 8,
+                                    ),
                                     decoration: BoxDecoration(
                                       color: entry.action == 'created'
                                           ? Colors.green
                                           : entry.action == 'approved'
-                                              ? Colors.blue
-                                              : Colors.orange,
+                                          ? Colors.blue
+                                          : Colors.orange,
                                       shape: BoxShape.circle,
                                     ),
                                   ),
@@ -1216,24 +1354,28 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen>
                                           CrossAxisAlignment.start,
                                       children: [
                                         Text(
-                                          '${entry.action == 'created' ? '✨ Created' : entry.action == 'approved' ? '✓ Approved' : '✏️ Updated'} by ${entry.editorName}',
+                                          '${entry.action == 'created'
+                                              ? '✨ Created'
+                                              : entry.action == 'approved'
+                                              ? '✓ Approved'
+                                              : '✏️ Updated'} by ${entry.editorName}',
                                           style: TextStyle(
                                             fontSize: 10,
                                             fontWeight: FontWeight.w600,
-                                            color: Theme.of(context)
-                                                .colorScheme
-                                                .onSurface,
+                                            color: Theme.of(
+                                              context,
+                                            ).colorScheme.onSurface,
                                           ),
                                         ),
                                         Text(
-                                          DateFormat('dd MMM yyyy, HH:mm')
-                                              .format(entry.editedAt),
+                                          DateFormat(
+                                            'dd MMM yyyy, HH:mm',
+                                          ).format(entry.editedAt),
                                           style: TextStyle(
                                             fontSize: 9,
-                                            color: Theme.of(context)
-                                                .textTheme
-                                                .bodySmall
-                                                ?.color,
+                                            color: Theme.of(
+                                              context,
+                                            ).textTheme.bodySmall?.color,
                                           ),
                                         ),
                                         if (entry.changes != null &&
@@ -1243,10 +1385,9 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen>
                                             'Changed: ${entry.changes!.keys.join(", ")}',
                                             style: TextStyle(
                                               fontSize: 9,
-                                              color: Theme.of(context)
-                                                .textTheme
-                                                .bodySmall
-                                                ?.color,
+                                              color: Theme.of(
+                                                context,
+                                              ).textTheme.bodySmall?.color,
                                               fontStyle: FontStyle.italic,
                                             ),
                                           ),
@@ -1264,8 +1405,9 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen>
                               '+ ${report.history.length - 3} more edits',
                               style: TextStyle(
                                 fontSize: 9,
-                                color:
-                                    Theme.of(context).textTheme.bodySmall?.color,
+                                color: Theme.of(
+                                  context,
+                                ).textTheme.bodySmall?.color,
                                 fontStyle: FontStyle.italic,
                               ),
                             ),
@@ -1283,33 +1425,15 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen>
     );
   }
 
-  Widget _buildMiniStat(String label, double amount, Color color) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          label,
-          style: TextStyle(
-            fontSize: 8,
-            color: Theme.of(context).textTheme.bodySmall?.color,
-          ),
-          overflow: TextOverflow.ellipsis,
-          maxLines: 1,
-        ),
-        Text(
-          'RM ${amount.toStringAsFixed(0)}',
-          style: TextStyle(
-            fontSize: 10,
-            fontWeight: FontWeight.w600,
-            color: color,
-          ),
-          overflow: TextOverflow.ellipsis,
-          maxLines: 1,
-        ),
-      ],
-    );
-  }
+  Widget _buildMiniStat(String label, double amount, Color color) =>
+      StatisticCard(
+        label: label,
+        value: 'RM ${amount.toStringAsFixed(0)}',
+        icon: Icons.account_balance_wallet_outlined,
+        accent: color,
+        valueFontSize: 18,
+        compact: true,
+      );
 
   Color _getStatusColor(String status) {
     switch (status.toLowerCase()) {
@@ -1336,8 +1460,10 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen>
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-              content: Text(
-                  'Excel export feature will be implemented with proper Excel package')),
+            content: Text(
+              'Excel export feature will be implemented with proper Excel package',
+            ),
+          ),
         );
 
         // To simulate sharing
@@ -1352,9 +1478,9 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen>
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error exporting Excel: $e')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Error exporting Excel: $e')));
       }
     }
   }
@@ -1371,8 +1497,10 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen>
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-              content: Text(
-                  'PDF export feature will be implemented with proper PDF package')),
+            content: Text(
+              'PDF export feature will be implemented with proper PDF package',
+            ),
+          ),
         );
 
         // To simulate sharing
@@ -1387,9 +1515,9 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen>
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error exporting PDF: $e')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Error exporting PDF: $e')));
       }
     }
   }
@@ -1408,9 +1536,9 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen>
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error deleting report: $e')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Error deleting report: $e')));
       }
     }
   }
@@ -1518,7 +1646,8 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen>
                           Navigator.pop(context); // Close bottom sheet
                           // Small delay to ensure smooth transition
                           await Future.delayed(
-                              const Duration(milliseconds: 100));
+                            const Duration(milliseconds: 100),
+                          );
                           if (mounted) {
                             Navigator.push(
                               context,
@@ -1577,8 +1706,9 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen>
                     child: ElevatedButton.icon(
                       onPressed: () {
                         final churchName = _getChurchName(report.churchId);
-                        final month =
-                            DateFormat('MMMM yyyy').format(report.month);
+                        final month = DateFormat(
+                          'MMMM yyyy',
+                        ).format(report.month);
                         final total = report.totalFinancial.toStringAsFixed(2);
 
                         Share.share(
@@ -1611,34 +1741,48 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen>
                 padding: const EdgeInsets.all(20),
                 children: [
                   _buildDetailRow(
-                      'Church', _getChurchName(report.churchId), Icons.church),
-                  _buildDetailRow('District',
-                      _getDistrictName(report.districtId), Icons.location_city),
+                    'Church',
+                    _getChurchName(report.churchId),
+                    Icons.church,
+                  ),
                   _buildDetailRow(
-                      'Month',
-                      DateFormat('MMMM yyyy').format(report.month),
-                      Icons.calendar_today),
+                    'District',
+                    _getDistrictName(report.districtId),
+                    Icons.location_city,
+                  ),
                   _buildDetailRow(
-                      'Status', report.status.toUpperCase(), Icons.info),
+                    'Month',
+                    DateFormat('MMMM yyyy').format(report.month),
+                    Icons.calendar_today,
+                  ),
+                  _buildDetailRow(
+                    'Status',
+                    report.status.toUpperCase(),
+                    Icons.info,
+                  ),
                   const Divider(height: 32),
                   _buildDetailRow(
-                      'Tithe',
-                      'RM ${report.tithe.toStringAsFixed(2)}',
-                      Icons.account_balance),
+                    'Tithe',
+                    'RM ${report.tithe.toStringAsFixed(2)}',
+                    Icons.account_balance,
+                  ),
                   _buildDetailRow(
-                      'Offerings',
-                      'RM ${report.offerings.toStringAsFixed(2)}',
-                      Icons.volunteer_activism),
+                    'Offerings',
+                    'RM ${report.offerings.toStringAsFixed(2)}',
+                    Icons.volunteer_activism,
+                  ),
                   _buildDetailRow(
-                      'Special Offerings',
-                      'RM ${report.specialOfferings.toStringAsFixed(2)}',
-                      Icons.card_giftcard),
+                    'Special Offerings',
+                    'RM ${report.specialOfferings.toStringAsFixed(2)}',
+                    Icons.card_giftcard,
+                  ),
                   const Divider(height: 32),
                   _buildDetailRow(
-                      'Total',
-                      'RM ${report.totalFinancial.toStringAsFixed(2)}',
-                      Icons.calculate,
-                      isTotal: true),
+                    'Total',
+                    'RM ${report.totalFinancial.toStringAsFixed(2)}',
+                    Icons.calculate,
+                    isTotal: true,
+                  ),
                   if (report.notes != null && report.notes!.isNotEmpty) ...[
                     const Divider(height: 32),
                     _buildDetailRow('Notes', report.notes!, Icons.note_alt),
@@ -1662,7 +1806,8 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen>
       builder: (context) => AlertDialog(
         title: const Text('Confirm Delete'),
         content: Text(
-            'Are you sure you want to delete the financial report for $churchName - $month?'),
+          'Are you sure you want to delete the financial report for $churchName - $month?',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
@@ -1681,8 +1826,12 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen>
     );
   }
 
-  Widget _buildDetailRow(String label, String value, IconData icon,
-      {bool isTotal = false}) {
+  Widget _buildDetailRow(
+    String label,
+    String value,
+    IconData icon, {
+    bool isTotal = false,
+  }) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
       child: Row(
@@ -1744,8 +1893,9 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen>
         final church = _churches.firstWhere((c) => c.id == _selectedChurchId);
         scope = church.churchName;
       } else if (_selectedDistrictId != null) {
-        final district =
-            _districts.firstWhere((d) => d.id == _selectedDistrictId);
+        final district = _districts.firstWhere(
+          (d) => d.id == _selectedDistrictId,
+        );
         scope = district.name;
       } else if (_selectedRegionId != null) {
         final region = _regions.firstWhere((r) => r.id == _selectedRegionId);
@@ -1763,28 +1913,44 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen>
       // Add headers
       sheet
           .cell(excel.CellIndex.indexByColumnRow(columnIndex: 0, rowIndex: 0))
-          .value = excel.TextCellValue('Church');
+          .value = excel.TextCellValue(
+        'Church',
+      );
       sheet
           .cell(excel.CellIndex.indexByColumnRow(columnIndex: 1, rowIndex: 0))
-          .value = excel.TextCellValue('Month');
+          .value = excel.TextCellValue(
+        'Month',
+      );
       sheet
           .cell(excel.CellIndex.indexByColumnRow(columnIndex: 2, rowIndex: 0))
-          .value = excel.TextCellValue('Tithe');
+          .value = excel.TextCellValue(
+        'Tithe',
+      );
       sheet
           .cell(excel.CellIndex.indexByColumnRow(columnIndex: 3, rowIndex: 0))
-          .value = excel.TextCellValue('Offerings');
+          .value = excel.TextCellValue(
+        'Offerings',
+      );
       sheet
           .cell(excel.CellIndex.indexByColumnRow(columnIndex: 4, rowIndex: 0))
-          .value = excel.TextCellValue('Special Offerings');
+          .value = excel.TextCellValue(
+        'Special Offerings',
+      );
       sheet
           .cell(excel.CellIndex.indexByColumnRow(columnIndex: 5, rowIndex: 0))
-          .value = excel.TextCellValue('Total');
+          .value = excel.TextCellValue(
+        'Total',
+      );
       sheet
           .cell(excel.CellIndex.indexByColumnRow(columnIndex: 6, rowIndex: 0))
-          .value = excel.TextCellValue('Status');
+          .value = excel.TextCellValue(
+        'Status',
+      );
       sheet
           .cell(excel.CellIndex.indexByColumnRow(columnIndex: 7, rowIndex: 0))
-          .value = excel.TextCellValue('Notes');
+          .value = excel.TextCellValue(
+        'Notes',
+      );
 
       // Add data rows
       for (var i = 0; i < _reports.length; i++) {
@@ -1792,38 +1958,61 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen>
         final church = _churches.firstWhere((c) => c.id == report.churchId);
 
         sheet
-            .cell(excel.CellIndex.indexByColumnRow(
-                columnIndex: 0, rowIndex: i + 1))
-            .value = excel.TextCellValue(church.churchName);
+            .cell(
+              excel.CellIndex.indexByColumnRow(columnIndex: 0, rowIndex: i + 1),
+            )
+            .value = excel.TextCellValue(
+          church.churchName,
+        );
         sheet
-                .cell(excel.CellIndex.indexByColumnRow(
-                    columnIndex: 1, rowIndex: i + 1))
-                .value =
-            excel.TextCellValue(DateFormat('MMM yyyy').format(report.month));
+            .cell(
+              excel.CellIndex.indexByColumnRow(columnIndex: 1, rowIndex: i + 1),
+            )
+            .value = excel.TextCellValue(
+          DateFormat('MMM yyyy').format(report.month),
+        );
         sheet
-            .cell(excel.CellIndex.indexByColumnRow(
-                columnIndex: 2, rowIndex: i + 1))
-            .value = excel.DoubleCellValue(report.tithe);
+            .cell(
+              excel.CellIndex.indexByColumnRow(columnIndex: 2, rowIndex: i + 1),
+            )
+            .value = excel.DoubleCellValue(
+          report.tithe,
+        );
         sheet
-            .cell(excel.CellIndex.indexByColumnRow(
-                columnIndex: 3, rowIndex: i + 1))
-            .value = excel.DoubleCellValue(report.offerings);
+            .cell(
+              excel.CellIndex.indexByColumnRow(columnIndex: 3, rowIndex: i + 1),
+            )
+            .value = excel.DoubleCellValue(
+          report.offerings,
+        );
         sheet
-            .cell(excel.CellIndex.indexByColumnRow(
-                columnIndex: 4, rowIndex: i + 1))
-            .value = excel.DoubleCellValue(report.specialOfferings);
+            .cell(
+              excel.CellIndex.indexByColumnRow(columnIndex: 4, rowIndex: i + 1),
+            )
+            .value = excel.DoubleCellValue(
+          report.specialOfferings,
+        );
         sheet
-            .cell(excel.CellIndex.indexByColumnRow(
-                columnIndex: 5, rowIndex: i + 1))
-            .value = excel.DoubleCellValue(report.totalFinancial);
+            .cell(
+              excel.CellIndex.indexByColumnRow(columnIndex: 5, rowIndex: i + 1),
+            )
+            .value = excel.DoubleCellValue(
+          report.totalFinancial,
+        );
         sheet
-            .cell(excel.CellIndex.indexByColumnRow(
-                columnIndex: 6, rowIndex: i + 1))
-            .value = excel.TextCellValue(report.status);
+            .cell(
+              excel.CellIndex.indexByColumnRow(columnIndex: 6, rowIndex: i + 1),
+            )
+            .value = excel.TextCellValue(
+          report.status,
+        );
         sheet
-            .cell(excel.CellIndex.indexByColumnRow(
-                columnIndex: 7, rowIndex: i + 1))
-            .value = excel.TextCellValue(report.notes ?? '');
+            .cell(
+              excel.CellIndex.indexByColumnRow(columnIndex: 7, rowIndex: i + 1),
+            )
+            .value = excel.TextCellValue(
+          report.notes ?? '',
+        );
       }
 
       // Auto-fit columns
@@ -1835,7 +2024,7 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen>
         12.0,
         12.0,
         12.0,
-        30.0
+        30.0,
       ];
       for (var i = 0; i < columnWidths.length; i++) {
         sheet.setColumnWidth(i, columnWidths[i]);
@@ -1888,8 +2077,9 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen>
         final church = _churches.firstWhere((c) => c.id == _selectedChurchId);
         scope = church.churchName;
       } else if (_selectedDistrictId != null) {
-        final district =
-            _districts.firstWhere((d) => d.id == _selectedDistrictId);
+        final district = _districts.firstWhere(
+          (d) => d.id == _selectedDistrictId,
+        );
         scope = district.name;
       } else if (_selectedRegionId != null) {
         final region = _regions.firstWhere((r) => r.id == _selectedRegionId);
@@ -1952,13 +2142,14 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen>
               'Offerings',
               'Special\nOfferings',
               'Total',
-              'Status'
+              'Status',
             ];
 
             // Table data
             final data = _reports.map((report) {
-              final church =
-                  _churches.firstWhere((c) => c.id == report.churchId);
+              final church = _churches.firstWhere(
+                (c) => c.id == report.churchId,
+              );
               return [
                 church.churchName,
                 DateFormat('MMM yyyy').format(report.month),
@@ -1977,8 +2168,9 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen>
                 data: data,
                 border: null,
                 headerStyle: pw.TextStyle(fontWeight: pw.FontWeight.bold),
-                headerDecoration:
-                    const pw.BoxDecoration(color: PdfColors.grey300),
+                headerDecoration: const pw.BoxDecoration(
+                  color: PdfColors.grey300,
+                ),
                 cellHeight: 30,
                 cellAlignments: {
                   0: pw.Alignment.centerLeft,
@@ -1993,15 +2185,18 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen>
               pw.SizedBox(height: 20),
               pw.Text(
                 'Notes:',
-                style:
-                    pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 14),
+                style: pw.TextStyle(
+                  fontWeight: pw.FontWeight.bold,
+                  fontSize: 14,
+                ),
               ),
               pw.SizedBox(height: 10),
               // Add notes section for each report
               ...List<pw.Widget>.generate(_reports.length, (index) {
                 final report = _reports[index];
-                final church =
-                    _churches.firstWhere((c) => c.id == report.churchId);
+                final church = _churches.firstWhere(
+                  (c) => c.id == report.churchId,
+                );
 
                 if (report.notes != null && report.notes!.isNotEmpty) {
                   return pw.Container(
@@ -2009,8 +2204,9 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen>
                     padding: const pw.EdgeInsets.all(10),
                     decoration: pw.BoxDecoration(
                       border: pw.Border.all(color: PdfColors.grey300),
-                      borderRadius:
-                          const pw.BorderRadius.all(pw.Radius.circular(5)),
+                      borderRadius: const pw.BorderRadius.all(
+                        pw.Radius.circular(5),
+                      ),
                     ),
                     child: pw.Column(
                       crossAxisAlignment: pw.CrossAxisAlignment.start,
@@ -2245,8 +2441,13 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen>
     );
   }
 
-  Widget _buildExportOption(String title, String subtitle, IconData icon,
-      bool isSelected, VoidCallback onTap) {
+  Widget _buildExportOption(
+    String title,
+    String subtitle,
+    IconData icon,
+    bool isSelected,
+    VoidCallback onTap,
+  ) {
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
       elevation: isSelected ? 4 : 0,
@@ -2322,8 +2523,9 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen>
       final church = _churches.firstWhere((c) => c.id == _selectedChurchId);
       return church.churchName;
     } else if (_selectedDistrictId != null) {
-      final district =
-          _districts.firstWhere((d) => d.id == _selectedDistrictId);
+      final district = _districts.firstWhere(
+        (d) => d.id == _selectedDistrictId,
+      );
       return '${district.name} district';
     } else if (_selectedRegionId != null) {
       final region = _regions.firstWhere((r) => r.id == _selectedRegionId);
@@ -2558,9 +2760,11 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen>
                 label: const Text('SHARE FILE'),
                 onPressed: () {
                   Navigator.pop(context);
-                  Share.shareXFiles([XFile(filePath)],
-                      subject: 'Financial Report',
-                      text: 'Sharing financial report: $fileName');
+                  Share.shareXFiles(
+                    [XFile(filePath)],
+                    subject: 'Financial Report',
+                    text: 'Sharing financial report: $fileName',
+                  );
                 },
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppColors.primaryLight,
@@ -2600,8 +2804,9 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen>
     } else if (user.userRole == UserRole.churchTreasurer &&
         user.churchId != null) {
       // Church treasurers can only add reports for their church
-      availableChurches =
-          _churches.where((church) => church.id == user.churchId).toList();
+      availableChurches = _churches
+          .where((church) => church.id == user.churchId)
+          .toList();
     } else {
       // Admins and super admins can add reports for any church
       availableChurches = _churches;
@@ -2672,12 +2877,14 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen>
                             ),
                           ),
                           Text(
-                            DateFormat('dd MMM yyyy')
-                                .format(selectedReportDate),
+                            DateFormat(
+                              'dd MMM yyyy',
+                            ).format(selectedReportDate),
                             style: TextStyle(
                               fontSize: 14,
-                              color:
-                                  Theme.of(context).textTheme.bodySmall?.color,
+                              color: Theme.of(
+                                context,
+                              ).textTheme.bodySmall?.color,
                             ),
                           ),
                         ],
@@ -2723,8 +2930,9 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen>
                         Container(
                           padding: const EdgeInsets.all(8),
                           decoration: BoxDecoration(
-                            color:
-                                AppColors.primaryLight.withValues(alpha: 0.1),
+                            color: AppColors.primaryLight.withValues(
+                              alpha: 0.1,
+                            ),
                             borderRadius: BorderRadius.circular(8),
                           ),
                           child: Icon(
@@ -2742,17 +2950,17 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen>
                                 'Report Date',
                                 style: TextStyle(
                                   fontSize: 12,
-                                  color: Theme.of(context)
-                                      .textTheme
-                                      .bodySmall
-                                      ?.color,
+                                  color: Theme.of(
+                                    context,
+                                  ).textTheme.bodySmall?.color,
                                   fontWeight: FontWeight.w500,
                                 ),
                               ),
                               const SizedBox(height: 2),
                               Text(
-                                DateFormat('EEEE, dd MMMM yyyy')
-                                    .format(selectedReportDate),
+                                DateFormat(
+                                  'EEEE, dd MMMM yyyy',
+                                ).format(selectedReportDate),
                                 style: const TextStyle(
                                   fontSize: 15,
                                   fontWeight: FontWeight.w600,
@@ -2813,8 +3021,9 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen>
                               Container(
                                 padding: const EdgeInsets.all(10),
                                 decoration: BoxDecoration(
-                                  color: AppColors.primaryLight
-                                      .withValues(alpha: 0.1),
+                                  color: AppColors.primaryLight.withValues(
+                                    alpha: 0.1,
+                                  ),
                                   borderRadius: BorderRadius.circular(10),
                                 ),
                                 child: Icon(
@@ -2841,20 +3050,18 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen>
                                         Icon(
                                           Icons.location_city,
                                           size: 14,
-                                          color: Theme.of(context)
-                                              .textTheme
-                                              .bodySmall
-                                              ?.color,
+                                          color: Theme.of(
+                                            context,
+                                          ).textTheme.bodySmall?.color,
                                         ),
                                         const SizedBox(width: 4),
                                         Text(
                                           _getDistrictName(church.districtId),
                                           style: TextStyle(
                                             fontSize: 13,
-                                            color: Theme.of(context)
-                                                .textTheme
-                                                .bodySmall
-                                                ?.color,
+                                            color: Theme.of(
+                                              context,
+                                            ).textTheme.bodySmall?.color,
                                           ),
                                         ),
                                       ],

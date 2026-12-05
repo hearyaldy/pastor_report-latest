@@ -2,8 +2,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
+import 'package:provider/provider.dart';
 import 'package:uuid/uuid.dart';
 import 'package:pastor_report/models/activity_model.dart';
+import 'package:pastor_report/providers/auth_provider.dart';
 import 'package:pastor_report/services/activity_storage_service.dart';
 import 'package:pastor_report/utils/constants.dart';
 import 'package:pastor_report/utils/web_wrapper.dart';
@@ -92,6 +94,7 @@ class _AddEditActivityScreenState extends State<AddEditActivityScreen> {
     setState(() => _isSaving = true);
 
     try {
+      final submitter = context.read<AuthProvider>().user;
       final activity = Activity(
         id: _isEditMode ? widget.activity!.id : const Uuid().v4(),
         date: _selectedDate,
@@ -103,6 +106,9 @@ class _AddEditActivityScreenState extends State<AddEditActivityScreen> {
             : _locationController.text.trim(),
         createdAt: _isEditMode ? widget.activity!.createdAt : DateTime.now(),
         updatedAt: _isEditMode ? DateTime.now() : null,
+        userName: _isEditMode ? widget.activity!.userName : submitter?.displayName,
+        missionId: _isEditMode ? widget.activity!.missionId : submitter?.mission,
+        districtId: _isEditMode ? widget.activity!.districtId : submitter?.district,
       );
 
       final bool success;

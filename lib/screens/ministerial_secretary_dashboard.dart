@@ -1,3 +1,5 @@
+import 'package:pastor_report/widgets/navigation_page_design.dart';
+import 'package:pastor_report/widgets/statistic_card.dart';
 // lib/screens/ministerial_secretary_dashboard.dart
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -69,7 +71,8 @@ class _MinisterialSecretaryDashboardState
       );
 
       debugPrint(
-          '📊 Loaded ${_reports.length} reports for ${DateFormat('MMM yyyy').format(_selectedMonth)}');
+        '📊 Loaded ${_reports.length} reports for ${DateFormat('MMM yyyy').format(_selectedMonth)}',
+      );
       debugPrint('👥 Total staff: ${_allStaff.length}');
     } catch (e) {
       debugPrint('❌ Error loading ministerial data: $e');
@@ -170,7 +173,8 @@ class _MinisterialSecretaryDashboardState
     if (!user.canAccessBorangBReports) {
       return Scaffold(
         body: _buildNotAuthorized(
-            'You do not have permission to access Borang B reports'),
+          'You do not have permission to access Borang B reports',
+        ),
       );
     }
 
@@ -181,27 +185,25 @@ class _MinisterialSecretaryDashboardState
     }
 
     if (_isLoading) {
-      return const Scaffold(
-        body: Center(child: CircularProgressIndicator()),
-      );
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: WebWrapper(
         child: RefreshIndicator(
-        onRefresh: _loadData,
-        child: CustomScrollView(
-          slivers: [
-            _buildAppBar(user),
-            _buildMonthSelector(),
-            SliverToBoxAdapter(child: _buildViewAllReportsCard()),
-            _buildStatisticsSection(),
-            _buildSubmissionTracker(),
-            _buildReportsList(),
-          ],
+          onRefresh: _loadData,
+          child: CustomScrollView(
+            slivers: [
+              _buildAppBar(user),
+              _buildMonthSelector(),
+              SliverToBoxAdapter(child: _buildViewAllReportsCard()),
+              _buildStatisticsSection(),
+              _buildSubmissionTracker(),
+              _buildReportsList(),
+            ],
+          ),
         ),
-      ),
       ),
     );
   }
@@ -293,10 +295,7 @@ class _MinisterialSecretaryDashboardState
                 gradient: LinearGradient(
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
-                  colors: [
-                    AppColors.primaryLight,
-                    AppColors.primaryDark,
-                  ],
+                  colors: [AppColors.primaryLight, AppColors.primaryDark],
                 ),
               ),
             ),
@@ -428,79 +427,67 @@ class _MinisterialSecretaryDashboardState
                 const SizedBox(width: 8),
                 const Text(
                   'Mission Statistics',
-                  style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                  ),
+                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
                 ),
               ],
             ),
             const SizedBox(height: 16),
             // Row 1: Baptisms and Professions
-            Row(
+            ResponsiveCardGrid(
+              minCardWidth: 130,
+              maxColumns: 2,
               children: [
-                Expanded(
-                  child: _buildStatCard(
-                    'Baptisms',
-                    totalBaptisms.toString(),
-                    Icons.water_drop,
-                    Colors.blue,
-                  ),
+                _buildStatCard(
+                  'Baptisms',
+                  totalBaptisms.toString(),
+                  Icons.water_drop,
+                  Colors.blue,
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: _buildStatCard(
-                    'Professions',
-                    totalProfessions.toString(),
-                    Icons.favorite,
-                    Colors.red,
-                  ),
+                _buildStatCard(
+                  'Professions',
+                  totalProfessions.toString(),
+                  Icons.favorite,
+                  Colors.red,
                 ),
               ],
             ),
             const SizedBox(height: 12),
             // Row 2: Visitations and Literature
-            Row(
+            ResponsiveCardGrid(
+              minCardWidth: 130,
+              maxColumns: 2,
               children: [
-                Expanded(
-                  child: _buildStatCard(
-                    'Visitations',
-                    totalVisitations.toString(),
-                    Icons.home_work,
-                    Colors.green,
-                  ),
+                _buildStatCard(
+                  'Visitations',
+                  totalVisitations.toString(),
+                  Icons.home_work,
+                  Colors.green,
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: _buildStatCard(
-                    'Literature',
-                    totalLiterature.toString(),
-                    Icons.menu_book,
-                    Colors.orange,
-                  ),
+                _buildStatCard(
+                  'Literature',
+                  totalLiterature.toString(),
+                  Icons.menu_book,
+                  Colors.orange,
                 ),
               ],
             ),
             const SizedBox(height: 12),
             // Row 3: Financials
-            Row(
+            ResponsiveCardGrid(
+              minCardWidth: 210,
+              maxColumns: 2,
               children: [
-                Expanded(
-                  child: _buildFinancialCard(
-                    'Tithe',
-                    totalTithe,
-                    Icons.volunteer_activism,
-                    Colors.purple,
-                  ),
+                _buildFinancialCard(
+                  'Tithe',
+                  totalTithe,
+                  Icons.volunteer_activism,
+                  Colors.purple,
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: _buildFinancialCard(
-                    'Offerings',
-                    totalOfferings,
-                    Icons.card_giftcard,
-                    Colors.teal,
-                  ),
+                _buildFinancialCard(
+                  'Offerings',
+                  totalOfferings,
+                  Icons.card_giftcard,
+                  Colors.teal,
                 ),
               ],
             ),
@@ -566,103 +553,39 @@ class _MinisterialSecretaryDashboardState
   }
 
   Widget _buildStatCard(
-      String label, String value, IconData icon, Color color) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [color, color.withValues(alpha: 0.7)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(12),
-        boxShadow: [
-          BoxShadow(
-            color: color.withValues(alpha: 0.3),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Column(
-        children: [
-          Icon(icon, color: Theme.of(context).cardColor, size: 28),
-          const SizedBox(height: 8),
-          Text(
-            value,
-            style: TextStyle(
-              color: Theme.of(context).cardColor,
-              fontSize: 24,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            label,
-            style: TextStyle(
-              color: Theme.of(context).cardColor,
-              fontSize: 14,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+    String label,
+    String value,
+    IconData icon,
+    Color color,
+  ) => StatisticCard(
+    label: label,
+    value: value,
+    icon: icon,
+    accent: color,
+    valueFontSize: 32,
+  );
 
   Widget _buildFinancialCard(
-      String label, double amount, IconData icon, Color color) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: color.withValues(alpha: 0.3)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
-            blurRadius: 10,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(icon, color: color, size: 20),
-              const SizedBox(width: 8),
-              Text(
-                label,
-                style: TextStyle(
-                  color: Theme.of(context).textTheme.bodySmall?.color,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'RM ${NumberFormat('#,##0.00').format(amount)}',
-            style: TextStyle(
-              color: color,
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+    String label,
+    double amount,
+    IconData icon,
+    Color color,
+  ) => StatisticCard(
+    label: label,
+    value: 'RM ${NumberFormat('#,##0.00').format(amount)}',
+    icon: icon,
+    accent: color,
+    valueFontSize: 22,
+  );
 
   Widget _buildSubmissionTracker() {
     final submittedUserIds = _reports.map((r) => r.userId).toSet();
     final totalStaff = _allStaff.length;
     final submitted = submittedUserIds.length;
     final pending = totalStaff - submitted;
-    final submissionRate =
-        totalStaff > 0 ? (submitted / totalStaff * 100).toInt() : 0;
+    final submissionRate = totalStaff > 0
+        ? (submitted / totalStaff * 100).toInt()
+        : 0;
 
     return SliverToBoxAdapter(
       child: Padding(
@@ -676,10 +599,7 @@ class _MinisterialSecretaryDashboardState
                 const SizedBox(width: 8),
                 const Text(
                   'Submission Tracker',
-                  style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                  ),
+                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
                 ),
               ],
             ),
@@ -703,7 +623,10 @@ class _MinisterialSecretaryDashboardState
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       _buildSubmissionCount(
-                          'Submitted', submitted, Colors.green),
+                        'Submitted',
+                        submitted,
+                        Colors.green,
+                      ),
                       Container(
                         width: 1,
                         height: 40,
@@ -716,7 +639,10 @@ class _MinisterialSecretaryDashboardState
                         color: Theme.of(context).dividerColor,
                       ),
                       _buildSubmissionCount(
-                          'Total Staff', totalStaff, Colors.blue),
+                        'Total Staff',
+                        totalStaff,
+                        Colors.blue,
+                      ),
                     ],
                   ),
                   const SizedBox(height: 20),
@@ -725,14 +651,15 @@ class _MinisterialSecretaryDashboardState
                     child: LinearProgressIndicator(
                       value: totalStaff > 0 ? submitted / totalStaff : 0,
                       minHeight: 12,
-                      backgroundColor:
-                          Theme.of(context).dividerColor.withValues(alpha: 0.3),
+                      backgroundColor: Theme.of(
+                        context,
+                      ).dividerColor.withValues(alpha: 0.3),
                       valueColor: AlwaysStoppedAnimation<Color>(
                         submissionRate >= 80
                             ? Colors.green
                             : submissionRate >= 50
-                                ? Colors.orange
-                                : Colors.red,
+                            ? Colors.orange
+                            : Colors.red,
                       ),
                     ),
                   ),
@@ -772,7 +699,7 @@ class _MinisterialSecretaryDashboardState
                   itemCount: _allStaff
                       .where((s) => !submittedUserIds.contains(s.uid))
                       .length,
-                  separatorBuilder: (_, __) =>
+                  separatorBuilder: (_, _) =>
                       Divider(height: 1, color: Colors.orange.shade100),
                   itemBuilder: (context, index) {
                     final pendingStaff = _allStaff
@@ -792,8 +719,10 @@ class _MinisterialSecretaryDashboardState
                         style: const TextStyle(fontWeight: FontWeight.w500),
                       ),
                       subtitle: Text(staff.email),
-                      trailing: const Icon(Icons.pending_actions,
-                          color: Colors.orange),
+                      trailing: const Icon(
+                        Icons.pending_actions,
+                        color: Colors.orange,
+                      ),
                     );
                   },
                 ),
@@ -877,7 +806,7 @@ class _MinisterialSecretaryDashboardState
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
               itemCount: _reports.length,
-              separatorBuilder: (_, __) => const SizedBox(height: 12),
+              separatorBuilder: (_, _) => const SizedBox(height: 12),
               itemBuilder: (context, index) {
                 final report = _reports[index];
                 return _buildReportCard(report);
@@ -940,8 +869,9 @@ class _MinisterialSecretaryDashboardState
                       child: Text(
                         report.userName[0].toUpperCase(),
                         style: TextStyle(
-                            color: Theme.of(context).cardColor,
-                            fontWeight: FontWeight.bold),
+                          color: Theme.of(context).cardColor,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -960,39 +890,44 @@ class _MinisterialSecretaryDashboardState
                             'Submitted on ${DateFormat('MMM d, yyyy').format(report.createdAt)}',
                             style: TextStyle(
                               fontSize: 12,
-                              color:
-                                  Theme.of(context).textTheme.bodySmall?.color,
+                              color: Theme.of(
+                                context,
+                              ).textTheme.bodySmall?.color,
                             ),
                           ),
                         ],
                       ),
                     ),
-                    Icon(Icons.chevron_right,
-                        color: Theme.of(context).dividerColor),
+                    Icon(
+                      Icons.chevron_right,
+                      color: Theme.of(context).dividerColor,
+                    ),
                   ],
                 ),
                 const SizedBox(height: 16),
                 Divider(color: Theme.of(context).dividerColor),
                 const SizedBox(height: 12),
-                Row(
+                ResponsiveCardGrid(
+                  minCardWidth: 130,
+                  maxColumns: 3,
                   children: [
-                    Expanded(
-                      child: _buildReportStat('Baptisms', report.baptisms,
-                          Icons.water_drop, Colors.blue),
+                    _buildReportStat(
+                      'Baptisms',
+                      report.baptisms,
+                      Icons.water_drop,
+                      Colors.blue,
                     ),
-                    Expanded(
-                      child: _buildReportStat(
-                          'Visitations',
-                          report.totalVisitations,
-                          Icons.home_work,
-                          Colors.green),
+                    _buildReportStat(
+                      'Visitations',
+                      report.totalVisitations,
+                      Icons.home_work,
+                      Colors.green,
                     ),
-                    Expanded(
-                      child: _buildReportStat(
-                          'Literature',
-                          report.totalLiterature,
-                          Icons.menu_book,
-                          Colors.orange),
+                    _buildReportStat(
+                      'Literature',
+                      report.totalLiterature,
+                      Icons.menu_book,
+                      Colors.orange,
                     ),
                   ],
                 ),
@@ -1004,28 +939,17 @@ class _MinisterialSecretaryDashboardState
     );
   }
 
-  Widget _buildReportStat(String label, int value, IconData icon, Color color) {
-    return Column(
-      children: [
-        Icon(icon, color: color, size: 20),
-        const SizedBox(height: 4),
-        Text(
-          value.toString(),
-          style: TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.bold,
-            color: color,
-          ),
-        ),
-        Text(
-          label,
-          style: TextStyle(
-            fontSize: 10,
-            color: Theme.of(context).textTheme.bodySmall?.color,
-          ),
-          textAlign: TextAlign.center,
-        ),
-      ],
-    );
-  }
+  Widget _buildReportStat(
+    String label,
+    int value,
+    IconData icon,
+    Color color,
+  ) => StatisticCard(
+    label: label,
+    value: value.toString(),
+    icon: icon,
+    accent: color,
+    valueFontSize: 18,
+    compact: true,
+  );
 }

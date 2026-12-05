@@ -15,6 +15,8 @@ import 'package:pastor_report/utils/theme.dart';
 import 'package:pastor_report/utils/constants.dart';
 import 'package:pastor_report/models/user_model.dart';
 
+enum _MainDestination { dashboard, mission, tools, profile }
+
 class MainScreen extends StatefulWidget {
   const MainScreen({super.key});
 
@@ -23,7 +25,7 @@ class MainScreen extends StatefulWidget {
 }
 
 class _MainScreenState extends State<MainScreen> {
-  int _currentIndex = 0;
+  _MainDestination _selectedDestination = _MainDestination.dashboard;
   bool _showDebugInfo = false;
 
   // Tracks the mission MissionLicenseProvider is currently listening to, so
@@ -86,8 +88,8 @@ class _MainScreenState extends State<MainScreen> {
           _isPendingApproval(user)
               ? const PendingApprovalScreen()
               : isChurchTreasurer && !isAdmin
-                  ? const TreasurerDashboard()
-                  : const ImprovedDashboardScreen(),
+              ? const TreasurerDashboard()
+              : const ImprovedDashboardScreen(),
           if (_showDebugInfo && authProvider.isAuthenticated)
             _buildDebugOverlay(authProvider),
         ],
@@ -134,21 +136,34 @@ class _MainScreenState extends State<MainScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Debug Info (${authProvider.user?.email})',
-                style: const TextStyle(
-                    color: Colors.white, fontWeight: FontWeight.bold)),
+            Text(
+              'Debug Info (${authProvider.user?.email})',
+              style: const TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
             const Divider(color: Colors.white30),
             Text(
-                'Mission: ${_getMissionNameFromId(authProvider.user?.mission)}',
-                style: const TextStyle(color: Colors.white)),
-            Text('District: ${authProvider.user?.district ?? "Not set"}',
-                style: const TextStyle(color: Colors.white)),
-            Text('Region: ${authProvider.user?.region ?? "Not set"}',
-                style: const TextStyle(color: Colors.white)),
-            Text('Role: ${authProvider.user?.role ?? "Not set"}',
-                style: const TextStyle(color: Colors.white)),
-            Text('Admin: ${authProvider.user?.isAdmin}',
-                style: const TextStyle(color: Colors.white)),
+              'Mission: ${_getMissionNameFromId(authProvider.user?.mission)}',
+              style: const TextStyle(color: Colors.white),
+            ),
+            Text(
+              'District: ${authProvider.user?.district ?? "Not set"}',
+              style: const TextStyle(color: Colors.white),
+            ),
+            Text(
+              'Region: ${authProvider.user?.region ?? "Not set"}',
+              style: const TextStyle(color: Colors.white),
+            ),
+            Text(
+              'Role: ${authProvider.user?.role ?? "Not set"}',
+              style: const TextStyle(color: Colors.white),
+            ),
+            Text(
+              'Admin: ${authProvider.user?.isAdmin}',
+              style: const TextStyle(color: Colors.white),
+            ),
             const SizedBox(height: 10),
             ElevatedButton(
               onPressed: () => setState(() => _showDebugInfo = false),
@@ -183,24 +198,24 @@ class _MainScreenState extends State<MainScreen> {
     return missionId; // Return the ID if name not found
   }
 
+  List<_MainDestination> _destinations(UserModel? user) => [
+    _MainDestination.dashboard,
+    if (_hasMissionTab(user) || _hasDistrictTab(user)) _MainDestination.mission,
+    if (_hasSpecialTab(user)) _MainDestination.tools,
+    _MainDestination.profile,
+  ];
+
   void _onTabTapped(int index) {
-    final authProvider = Provider.of<AuthProvider>(context, listen: false);
-    final screens = _buildScreens(authProvider);
-
-    // Guard against out-of-range taps (can happen during role changes)
-    if (index >= screens.length) return;
-
-    // Profile tab requires login
-    final profileIndex =
-        (_hasMissionTab(authProvider.user) || _hasDistrictTab(authProvider.user))
-            ? 2
-            : 1;
-    if (index == profileIndex && !authProvider.isAuthenticated) {
+    final authProvider = context.read<AuthProvider>();
+    final destinations = _destinations(authProvider.user);
+    if (index < 0 || index >= destinations.length) return;
+    final destination = destinations[index];
+    if (destination == _MainDestination.profile &&
+        !authProvider.isAuthenticated) {
       _showLoginPrompt();
       return;
     }
-
-    setState(() => _currentIndex = index);
+    setState(() => _selectedDestination = destination);
   }
 
   Future<void> _showLoginPrompt() async {
@@ -232,11 +247,13 @@ class _MainScreenState extends State<MainScreen> {
     );
 
     if (shouldLogin == true && mounted) {
-      final result =
-          await Navigator.pushNamed(context, AppConstants.routeWelcome);
+      final result = await Navigator.pushNamed(
+        context,
+        AppConstants.routeWelcome,
+      );
       if (result == true && mounted) {
         setState(() {
-          _currentIndex = 2; // Switch to profile after successful login
+          _selectedDestination = _MainDestination.profile;
         });
       }
     }
@@ -264,7 +281,10 @@ class _MainScreenState extends State<MainScreen> {
           }
           _syncLicenseListener(user?.mission);
           final screens = _buildScreens(authProvider);
-          final safeIndex = _currentIndex.clamp(0, screens.length - 1);
+          final selectedIndex = _destinations(
+            user,
+          ).indexOf(_selectedDestination);
+          final safeIndex = selectedIndex < 0 ? 0 : selectedIndex;
 
           // Nav items — built dynamically to match screens list
           const dashboardItem = BottomNavigationBarItem(
@@ -294,18 +314,18 @@ class _MainScreenState extends State<MainScreen> {
                   icon: user?.userRole == UserRole.churchTreasurer
                       ? const Icon(Icons.receipt_long_outlined)
                       : user?.userRole == UserRole.districtPastor
-                          ? const Icon(Icons.description_outlined)
-                          : const Icon(Icons.admin_panel_settings_outlined),
+                      ? const Icon(Icons.description_outlined)
+                      : const Icon(Icons.admin_panel_settings_outlined),
                   activeIcon: user?.userRole == UserRole.churchTreasurer
                       ? const Icon(Icons.receipt_long)
                       : user?.userRole == UserRole.districtPastor
-                          ? const Icon(Icons.description)
-                          : const Icon(Icons.admin_panel_settings),
+                      ? const Icon(Icons.description)
+                      : const Icon(Icons.admin_panel_settings),
                   label: user?.userRole == UserRole.churchTreasurer
                       ? 'Ledger'
                       : user?.userRole == UserRole.districtPastor
-                          ? 'Reports'
-                          : 'Admin',
+                      ? 'Reports'
+                      : 'Admin',
                 )
               : null;
 
@@ -331,20 +351,14 @@ class _MainScreenState extends State<MainScreen> {
                       ),
                     ),
                     Expanded(
-                      child: IndexedStack(
-                        index: safeIndex,
-                        children: screens,
-                      ),
+                      child: IndexedStack(index: safeIndex, children: screens),
                     ),
                   ],
                 );
               } else {
                 return AutoHideNavigationScaffold(
                   selectedItem: safeIndex,
-                  body: IndexedStack(
-                    index: safeIndex,
-                    children: screens,
-                  ),
+                  body: IndexedStack(index: safeIndex, children: screens),
                   navigation: BlendedBottomNavigation(
                     currentIndex: safeIndex,
                     onTap: _onTabTapped,

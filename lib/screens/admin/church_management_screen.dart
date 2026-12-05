@@ -1,3 +1,5 @@
+import 'package:pastor_report/widgets/navigation_page_design.dart';
+import 'package:pastor_report/widgets/statistic_card.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:pastor_report/models/church_model.dart';
@@ -31,7 +33,8 @@ class _ChurchManagementScreenState extends State<ChurchManagementScreen> {
   final MissionService _missionService = MissionService.instance;
   final RestorationService _restorationService = RestorationService();
   final RegionMigrationService _migrationService = RegionMigrationService();
-  final UserStaffRegionMigrationService _userStaffMigrationService = UserStaffRegionMigrationService();
+  final UserStaffRegionMigrationService _userStaffMigrationService =
+      UserStaffRegionMigrationService();
 
   List<Church> _churches = [];
   List<District> _districts = [];
@@ -96,12 +99,18 @@ class _ChurchManagementScreenState extends State<ChurchManagementScreen> {
       _regions = await _regionService.getRegionsByMission(_selectedMissionId!);
 
       // Debug: Log loaded regions with full details
-      print('ChurchManagement: Loaded ${_regions.length} regions for mission $_selectedMissionId');
-      final selectedMission = _missions.firstWhere((m) => m.id == _selectedMissionId,
-        orElse: () => Mission(id: _selectedMissionId!, name: 'Unknown'));
+      print(
+        'ChurchManagement: Loaded ${_regions.length} regions for mission $_selectedMissionId',
+      );
+      final selectedMission = _missions.firstWhere(
+        (m) => m.id == _selectedMissionId,
+        orElse: () => Mission(id: _selectedMissionId!, name: 'Unknown'),
+      );
       print('ChurchManagement: Selected mission name: ${selectedMission.name}');
       for (var region in _regions) {
-        print('  - Region: ${region.name} | ID: ${region.id} | missionId: ${region.missionId}');
+        print(
+          '  - Region: ${region.name} | ID: ${region.id} | missionId: ${region.missionId}',
+        );
       }
 
       // Check for duplicates or regions from other missions
@@ -121,22 +130,26 @@ class _ChurchManagementScreenState extends State<ChurchManagementScreen> {
       if (user?.userRole == UserRole.districtPastor) {
         if (user?.district != null) {
           // District pastor should only see churches in their district.
-          _districts =
-              await _districtService.getDistrictsByMission(user!.mission!);
-          _churches =
-              await _churchService.getChurchesByDistrict(user.district!);
+          _districts = await _districtService.getDistrictsByMission(
+            user!.mission!,
+          );
+          _churches = await _churchService.getChurchesByDistrict(
+            user.district!,
+          );
         } else {
           // If district is not assigned, show no churches.
           _districts = [];
           _churches = [];
         }
       } else if (_selectedRegionId != null) {
-        _districts =
-            await _districtService.getDistrictsByRegion(_selectedRegionId!);
+        _districts = await _districtService.getDistrictsByRegion(
+          _selectedRegionId!,
+        );
 
         if (_selectedDistrictId != null) {
-          _churches =
-              await _churchService.getChurchesByDistrict(_selectedDistrictId!);
+          _churches = await _churchService.getChurchesByDistrict(
+            _selectedDistrictId!,
+          );
         } else if (_districts.isNotEmpty) {
           // Use bulk loading for all districts in the region
           final districtIds = _districts.map((d) => d.id).toList();
@@ -144,9 +157,10 @@ class _ChurchManagementScreenState extends State<ChurchManagementScreen> {
         }
       } else {
         // Load all districts and churches for the mission (for admins)
-        _districts =
-            await _districtService.getDistrictsByMission(_selectedMissionId!);
-            
+        _districts = await _districtService.getDistrictsByMission(
+          _selectedMissionId!,
+        );
+
         if (_districts.isNotEmpty) {
           // Use bulk loading for all districts in the mission
           final districtIds = _districts.map((d) => d.id).toList();
@@ -159,9 +173,9 @@ class _ChurchManagementScreenState extends State<ChurchManagementScreen> {
       _churches.sort((a, b) => a.churchName.compareTo(b.churchName));
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error loading data: $e')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Error loading data: $e')));
       }
     } finally {
       if (mounted) {
@@ -237,7 +251,8 @@ class _ChurchManagementScreenState extends State<ChurchManagementScreen> {
 
     if (selectedMission.name.isNotEmpty) {
       // Exact match (case-insensitive)
-      if (region.missionId.toLowerCase() == selectedMission.name.toLowerCase()) {
+      if (region.missionId.toLowerCase() ==
+          selectedMission.name.toLowerCase()) {
         return true;
       }
     }
@@ -248,9 +263,9 @@ class _ChurchManagementScreenState extends State<ChurchManagementScreen> {
   List<Church> get _filteredChurches {
     if (_searchQuery.isEmpty) return _churches;
     return _churches.where((church) {
-      return church.churchName
-              .toLowerCase()
-              .contains(_searchQuery.toLowerCase()) ||
+      return church.churchName.toLowerCase().contains(
+            _searchQuery.toLowerCase(),
+          ) ||
           church.elderName.toLowerCase().contains(_searchQuery.toLowerCase());
     }).toList();
   }
@@ -259,21 +274,22 @@ class _ChurchManagementScreenState extends State<ChurchManagementScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      body: WebWrapper(child: RefreshIndicator(
-        onRefresh: _loadData,
-        child: CustomScrollView(
-          slivers: [
-            _buildModernAppBar(),
-            _buildSearchAndFilter(),
-            _buildStatsCards(),
-            _buildChurchList(),
-            const SliverToBoxAdapter(child: SizedBox(height: 100)),
-          ],
+      body: WebWrapper(
+        child: RefreshIndicator(
+          onRefresh: _loadData,
+          child: CustomScrollView(
+            slivers: [
+              _buildModernAppBar(),
+              _buildSearchAndFilter(),
+              _buildStatsCards(),
+              _buildChurchList(),
+              const SliverToBoxAdapter(child: SizedBox(height: 100)),
+            ],
+          ),
         ),
-      )),
-      floatingActionButton: Provider.of<AuthProvider>(context, listen: false)
-                  .user
-                  ?.userRole !=
+      ),
+      floatingActionButton:
+          Provider.of<AuthProvider>(context, listen: false).user?.userRole !=
               UserRole.districtPastor
           ? FloatingActionButton.extended(
               onPressed: () => _showAddEditDialog(null),
@@ -321,8 +337,11 @@ class _ChurchManagementScreenState extends State<ChurchManagementScreen> {
                           color: Colors.white.withOpacity(0.2),
                           borderRadius: BorderRadius.circular(12),
                         ),
-                        child: const Icon(Icons.church,
-                            size: 28, color: Colors.white),
+                        child: const Icon(
+                          Icons.church,
+                          size: 28,
+                          color: Colors.white,
+                        ),
                       ),
                       const SizedBox(width: 16),
                       Expanded(
@@ -395,12 +414,15 @@ class _ChurchManagementScreenState extends State<ChurchManagementScreen> {
                 return Container(
                   margin: const EdgeInsets.only(bottom: 16),
                   decoration: BoxDecoration(
-                    color: Theme.of(context)
-                        .colorScheme
-                        .primaryContainer
-                        .withOpacity(0.3),
+                    color: Theme.of(
+                      context,
+                    ).colorScheme.primaryContainer.withOpacity(0.3),
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: Theme.of(context).colorScheme.primary.withOpacity(0.5)),
+                    border: Border.all(
+                      color: Theme.of(
+                        context,
+                      ).colorScheme.primary.withOpacity(0.5),
+                    ),
                   ),
                   child: Padding(
                     padding: const EdgeInsets.all(16),
@@ -409,8 +431,11 @@ class _ChurchManagementScreenState extends State<ChurchManagementScreen> {
                       children: [
                         Row(
                           children: [
-                            Icon(Icons.admin_panel_settings,
-                                color: Theme.of(context).colorScheme.primary, size: 20),
+                            Icon(
+                              Icons.admin_panel_settings,
+                              color: Theme.of(context).colorScheme.primary,
+                              size: 20,
+                            ),
                             const SizedBox(width: 8),
                             Text(
                               'Super Admin: Select Mission',
@@ -434,7 +459,9 @@ class _ChurchManagementScreenState extends State<ChurchManagementScreen> {
                             fillColor: Theme.of(context).colorScheme.surface,
                             prefixIcon: const Icon(Icons.business),
                             contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 12, vertical: 8),
+                              horizontal: 12,
+                              vertical: 8,
+                            ),
                           ),
                           items: _missions.map((mission) {
                             return DropdownMenuItem(
@@ -467,7 +494,9 @@ class _ChurchManagementScreenState extends State<ChurchManagementScreen> {
                 borderRadius: BorderRadius.circular(12),
                 boxShadow: [
                   BoxShadow(
-                    color: Theme.of(context).colorScheme.shadow.withOpacity(0.1),
+                    color: Theme.of(
+                      context,
+                    ).colorScheme.shadow.withOpacity(0.1),
                     blurRadius: 10,
                     offset: const Offset(0, 4),
                   ),
@@ -507,19 +536,30 @@ class _ChurchManagementScreenState extends State<ChurchManagementScreen> {
                         _selectedRegionId,
                         [
                           const DropdownMenuItem(
-                              value: null, child: Text('All Regions')),
+                            value: null,
+                            child: Text('All Regions'),
+                          ),
                           // Filter regions by selected mission and sort naturally
                           ...(_regions
-                                  .where((r) =>
-                                      _regionBelongsToMission(r, _selectedMissionId))
+                                  .where(
+                                    (r) => _regionBelongsToMission(
+                                      r,
+                                      _selectedMissionId,
+                                    ),
+                                  )
                                   .toList()
-                                    ..sort((a, b) =>
-                                        _naturalCompare(a.name, b.name)))
-                              .map((r) => DropdownMenuItem(
-                                    value: r.id,
-                                    child: Text(r.name,
-                                        overflow: TextOverflow.ellipsis),
-                                  )),
+                                ..sort(
+                                  (a, b) => _naturalCompare(a.name, b.name),
+                                ))
+                              .map(
+                                (r) => DropdownMenuItem(
+                                  value: r.id,
+                                  child: Text(
+                                    r.name,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ),
                         ],
                         (value) {
                           setState(() {
@@ -538,16 +578,22 @@ class _ChurchManagementScreenState extends State<ChurchManagementScreen> {
                         _selectedDistrictId,
                         [
                           const DropdownMenuItem(
-                              value: null, child: Text('All Districts')),
+                            value: null,
+                            child: Text('All Districts'),
+                          ),
                           // Sort districts naturally as well
-                          ...(_districts.toList()
-                                ..sort(
-                                    (a, b) => _naturalCompare(a.name, b.name)))
-                              .map((d) => DropdownMenuItem(
-                                    value: d.id,
-                                    child: Text(d.name,
-                                        overflow: TextOverflow.ellipsis),
-                                  )),
+                          ...(_districts.toList()..sort(
+                                (a, b) => _naturalCompare(a.name, b.name),
+                              ))
+                              .map(
+                                (d) => DropdownMenuItem(
+                                  value: d.id,
+                                  child: Text(
+                                    d.name,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ),
                         ],
                         (value) {
                           setState(() => _selectedDistrictId = value);
@@ -592,8 +638,10 @@ class _ChurchManagementScreenState extends State<ChurchManagementScreen> {
           labelText: label,
           prefixIcon: Icon(icon, size: 20, color: AppColors.primaryLight),
           border: InputBorder.none,
-          contentPadding:
-              const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: 12,
+          ),
         ),
         items: items,
         onChanged: onChanged,
@@ -605,38 +653,32 @@ class _ChurchManagementScreenState extends State<ChurchManagementScreen> {
     return SliverToBoxAdapter(
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: Row(
+        child: ResponsiveCardGrid(
+          minCardWidth: 130,
+          maxColumns: 3,
           children: [
-            Expanded(
-              child: _buildStatCard(
-                'Total Churches',
-                _filteredChurches.length.toString(),
-                Icons.church,
-                Colors.blue,
-              ),
+            _buildStatCard(
+              'Total Churches',
+              _filteredChurches.length.toString(),
+              Icons.church,
+              Colors.blue,
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: _buildStatCard(
-                'Total Members',
-                _filteredChurches
-                    .fold<int>(0, (sum, c) => sum + (c.memberCount ?? 0))
-                    .toString(),
-                Icons.people,
-                Colors.green,
-              ),
+            _buildStatCard(
+              'Total Members',
+              _filteredChurches
+                  .fold<int>(0, (sum, c) => sum + (c.memberCount ?? 0))
+                  .toString(),
+              Icons.people,
+              Colors.green,
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: _buildStatCard(
-                'Active',
-                _filteredChurches
-                    .where((c) => c.status == ChurchStatus.organizedChurch)
-                    .length
-                    .toString(),
-                Icons.check_circle,
-                Colors.teal,
-              ),
+            _buildStatCard(
+              'Active',
+              _filteredChurches
+                  .where((c) => c.status == ChurchStatus.organizedChurch)
+                  .length
+                  .toString(),
+              Icons.check_circle,
+              Colors.teal,
             ),
           ],
         ),
@@ -645,45 +687,17 @@ class _ChurchManagementScreenState extends State<ChurchManagementScreen> {
   }
 
   Widget _buildStatCard(
-      String title, String value, IconData icon, Color color) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: Theme.of(context).colorScheme.shadow.withOpacity(0.1),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Column(
-        children: [
-          Icon(icon, color: color, size: 32),
-          const SizedBox(height: 8),
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: 24,
-              fontWeight: FontWeight.bold,
-              color: color,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            title,
-            style: TextStyle(
-              fontSize: 12,
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
-            textAlign: TextAlign.center,
-          ),
-        ],
-      ),
-    );
-  }
+    String title,
+    String value,
+    IconData icon,
+    Color color,
+  ) => StatisticCard(
+    label: title,
+    value: value,
+    icon: icon,
+    accent: color,
+    valueFontSize: 32,
+  );
 
   Widget _buildChurchList() {
     if (_isLoading) {
@@ -698,14 +712,18 @@ class _ChurchManagementScreenState extends State<ChurchManagementScreen> {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(Icons.church_outlined,
-                  size: 64, color: Theme.of(context).dividerColor),
+              Icon(
+                Icons.church_outlined,
+                size: 64,
+                color: Theme.of(context).dividerColor,
+              ),
               const SizedBox(height: 16),
               Text(
                 'No churches found',
                 style: TextStyle(
-                    fontSize: 18,
-                    color: Theme.of(context).colorScheme.onSurfaceVariant),
+                  fontSize: 18,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
               ),
               const SizedBox(height: 8),
               Text(
@@ -713,11 +731,10 @@ class _ChurchManagementScreenState extends State<ChurchManagementScreen> {
                     ? 'Try a different search'
                     : 'Add your first church',
                 style: TextStyle(
-                    color: Theme.of(context)
-                        .textTheme
-                        .bodySmall
-                        ?.color
-                        ?.withOpacity(0.7)),
+                  color: Theme.of(
+                    context,
+                  ).textTheme.bodySmall?.color?.withOpacity(0.7),
+                ),
               ),
             ],
           ),
@@ -728,13 +745,10 @@ class _ChurchManagementScreenState extends State<ChurchManagementScreen> {
     return SliverPadding(
       padding: const EdgeInsets.all(16),
       sliver: SliverList(
-        delegate: SliverChildBuilderDelegate(
-          (context, index) {
-            final church = _filteredChurches[index];
-            return _buildChurchCard(church);
-          },
-          childCount: _filteredChurches.length,
-        ),
+        delegate: SliverChildBuilderDelegate((context, index) {
+          final church = _filteredChurches[index];
+          return _buildChurchCard(church);
+        }, childCount: _filteredChurches.length),
       ),
     );
   }
@@ -789,32 +803,40 @@ class _ChurchManagementScreenState extends State<ChurchManagementScreen> {
                       const SizedBox(height: 4),
                       Row(
                         children: [
-                          Icon(Icons.location_city,
-                              size: 14,
-                              color:
-                                  Theme.of(context).colorScheme.onSurfaceVariant),
+                          Icon(
+                            Icons.location_city,
+                            size: 14,
+                            color: Theme.of(
+                              context,
+                            ).colorScheme.onSurfaceVariant,
+                          ),
                           const SizedBox(width: 4),
                           Text(
                             _getDistrictName(church.districtId),
                             style: TextStyle(
-                                fontSize: 13,
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .onSurfaceVariant),
+                              fontSize: 13,
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.onSurfaceVariant,
+                            ),
                           ),
                           const SizedBox(width: 12),
-                          Icon(Icons.people,
-                              size: 14,
-                              color:
-                                  Theme.of(context).colorScheme.onSurfaceVariant),
+                          Icon(
+                            Icons.people,
+                            size: 14,
+                            color: Theme.of(
+                              context,
+                            ).colorScheme.onSurfaceVariant,
+                          ),
                           const SizedBox(width: 4),
                           Text(
                             '${church.memberCount ?? 0}',
                             style: TextStyle(
-                                fontSize: 13,
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .onSurfaceVariant),
+                              fontSize: 13,
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.onSurfaceVariant,
+                            ),
                           ),
                         ],
                       ),
@@ -823,23 +845,25 @@ class _ChurchManagementScreenState extends State<ChurchManagementScreen> {
                         const SizedBox(height: 4),
                         Row(
                           children: [
-                            Icon(Icons.location_on,
-                                size: 14,
-                                color: Theme.of(context)
-                                    .textTheme
-                                    .bodySmall
-                                    ?.color),
+                            Icon(
+                              Icons.location_on,
+                              size: 14,
+                              color: Theme.of(
+                                context,
+                              ).textTheme.bodySmall?.color,
+                            ),
                             const SizedBox(width: 4),
                             Expanded(
                               child: Text(
                                 church.address!,
                                 style: TextStyle(
-                                    fontSize: 12,
-                                    color: Theme.of(context)
-                                        .textTheme
-                                        .bodySmall
-                                        ?.color
-                                        ?.withOpacity(0.7)),
+                                  fontSize: 12,
+                                  color: Theme.of(context)
+                                      .textTheme
+                                      .bodySmall
+                                      ?.color
+                                      ?.withOpacity(0.7),
+                                ),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                               ),
@@ -851,8 +875,10 @@ class _ChurchManagementScreenState extends State<ChurchManagementScreen> {
                   ),
                 ),
                 PopupMenuButton<String>(
-                  icon: Icon(Icons.more_vert,
-                      color: Theme.of(context).colorScheme.onSurfaceVariant),
+                  icon: Icon(
+                    Icons.more_vert,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
                   onSelected: (value) {
                     if (value == 'edit') {
                       _showAddEditDialog(church);
@@ -964,30 +990,48 @@ class _ChurchManagementScreenState extends State<ChurchManagementScreen> {
                 padding: const EdgeInsets.all(20),
                 children: [
                   _buildDetailRow(
-                      'Region', _getRegionName(church.regionId), Icons.map),
-                  _buildDetailRow('District',
-                      _getDistrictName(church.districtId), Icons.location_city),
+                    'Region',
+                    _getRegionName(church.regionId),
+                    Icons.map,
+                  ),
+                  _buildDetailRow(
+                    'District',
+                    _getDistrictName(church.districtId),
+                    Icons.location_city,
+                  ),
                   _buildDetailRow('Elder Name', church.elderName, Icons.person),
                   _buildDetailRow(
-                      'Members', '${church.memberCount ?? 0}', Icons.people),
+                    'Members',
+                    '${church.memberCount ?? 0}',
+                    Icons.people,
+                  ),
                   _buildDetailRow(
-                      'Status',
-                      church.status.toString().split('.').last.toUpperCase(),
-                      Icons.info),
+                    'Status',
+                    church.status.toString().split('.').last.toUpperCase(),
+                    Icons.info,
+                  ),
                   _buildDetailRow(
-                      'Address',
-                      church.address != null && church.address!.isNotEmpty
-                          ? church.address!
-                          : 'N/A',
-                      Icons.location_on),
+                    'Address',
+                    church.address != null && church.address!.isNotEmpty
+                        ? church.address!
+                        : 'N/A',
+                    Icons.location_on,
+                  ),
                   _buildDetailRow(
-                      'Elder Phone', church.elderPhone, Icons.phone),
+                    'Elder Phone',
+                    church.elderPhone,
+                    Icons.phone,
+                  ),
                   _buildDetailRow(
-                      'Elder Email', church.elderEmail, Icons.email),
+                    'Elder Email',
+                    church.elderEmail,
+                    Icons.email,
+                  ),
                   _buildDetailRow(
-                      'Created',
-                      DateFormat('MMM dd, yyyy').format(church.createdAt),
-                      Icons.calendar_today),
+                    'Created',
+                    DateFormat('MMM dd, yyyy').format(church.createdAt),
+                    Icons.calendar_today,
+                  ),
                 ],
               ),
             ),
@@ -1079,18 +1123,24 @@ class _ChurchManagementScreenState extends State<ChurchManagementScreen> {
 
   void _showAddEditDialog(Church? church) {
     final isEditing = church != null;
-    final churchNameController =
-        TextEditingController(text: church?.churchName ?? '');
-    final elderNameController =
-        TextEditingController(text: church?.elderName ?? '');
-    final elderEmailController =
-        TextEditingController(text: church?.elderEmail ?? '');
-    final elderPhoneController =
-        TextEditingController(text: church?.elderPhone ?? '');
-    final addressController =
-        TextEditingController(text: church?.address ?? '');
-    final memberCountController =
-        TextEditingController(text: church?.memberCount?.toString() ?? '');
+    final churchNameController = TextEditingController(
+      text: church?.churchName ?? '',
+    );
+    final elderNameController = TextEditingController(
+      text: church?.elderName ?? '',
+    );
+    final elderEmailController = TextEditingController(
+      text: church?.elderEmail ?? '',
+    );
+    final elderPhoneController = TextEditingController(
+      text: church?.elderPhone ?? '',
+    );
+    final addressController = TextEditingController(
+      text: church?.address ?? '',
+    );
+    final memberCountController = TextEditingController(
+      text: church?.memberCount?.toString() ?? '',
+    );
     final formKey = GlobalKey<FormState>();
 
     String? selectedDistrictId = church?.districtId;
@@ -1112,7 +1162,8 @@ class _ChurchManagementScreenState extends State<ChurchManagementScreen> {
     }
     List<District> modalDistricts = _districts
         .where(
-            (d) => selectedRegionId == null || d.regionId == selectedRegionId)
+          (d) => selectedRegionId == null || d.regionId == selectedRegionId,
+        )
         .toList();
     if (selectedDistrictId == null && modalDistricts.isNotEmpty) {
       selectedDistrictId = modalDistricts.first.id;
@@ -1314,20 +1365,22 @@ class _ChurchManagementScreenState extends State<ChurchManagementScreen> {
                             ),
                             isExpanded: true,
                             items: ChurchStatus.values
-                                .map((status) => DropdownMenuItem(
-                                      value: status,
-                                      child: Row(
-                                        children: [
-                                          Icon(
-                                            _getStatusIcon(status),
-                                            size: 20,
-                                            color: _getStatusColor(status),
-                                          ),
-                                          const SizedBox(width: 8),
-                                          Text(status.displayName),
-                                        ],
-                                      ),
-                                    ))
+                                .map(
+                                  (status) => DropdownMenuItem(
+                                    value: status,
+                                    child: Row(
+                                      children: [
+                                        Icon(
+                                          _getStatusIcon(status),
+                                          size: 20,
+                                          color: _getStatusColor(status),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Text(status.displayName),
+                                      ],
+                                    ),
+                                  ),
+                                )
                                 .toList(),
                             onChanged: (value) {
                               if (value != null) {
@@ -1339,14 +1392,14 @@ class _ChurchManagementScreenState extends State<ChurchManagementScreen> {
                           // Organization selectors: Mission (if super admin), Region, District
                           Row(
                             children: [
-                              Icon(Icons.account_tree,
-                                  color: AppColors.primaryLight),
+                              Icon(
+                                Icons.account_tree,
+                                color: AppColors.primaryLight,
+                              ),
                               const SizedBox(width: 8),
                               const Text(
                                 'Organization',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                ),
+                                style: TextStyle(fontWeight: FontWeight.bold),
                               ),
                             ],
                           ),
@@ -1360,10 +1413,12 @@ class _ChurchManagementScreenState extends State<ChurchManagementScreen> {
                               ),
                               isExpanded: true,
                               items: _missions
-                                  .map((m) => DropdownMenuItem(
-                                        value: m.id,
-                                        child: Text(m.name),
-                                      ))
+                                  .map(
+                                    (m) => DropdownMenuItem(
+                                      value: m.id,
+                                      child: Text(m.name),
+                                    ),
+                                  )
                                   .toList(),
                               onChanged: (value) async {
                                 if (value == null) return;
@@ -1387,7 +1442,8 @@ class _ChurchManagementScreenState extends State<ChurchManagementScreen> {
                                     final fetchedDistricts =
                                         await _districtService
                                             .getDistrictsByRegion(
-                                                selectedRegionId!);
+                                              selectedRegionId!,
+                                            );
                                     setModalState(() {
                                       modalDistricts = fetchedDistricts;
                                       if (modalDistricts.isNotEmpty) {
@@ -1414,8 +1470,9 @@ class _ChurchManagementScreenState extends State<ChurchManagementScreen> {
                                     .firstWhere(
                                       (m) => m.id == selectedMissionId,
                                       orElse: () => Mission(
-                                          id: selectedMissionId ?? '',
-                                          name: 'Current Mission'),
+                                        id: selectedMissionId ?? '',
+                                        name: 'Current Mission',
+                                      ),
                                     )
                                     .name,
                               ),
@@ -1429,13 +1486,17 @@ class _ChurchManagementScreenState extends State<ChurchManagementScreen> {
                               border: OutlineInputBorder(),
                             ),
                             isExpanded: true,
-                            items: (modalRegions.toList()
-                                  ..sort((a, b) => _naturalCompare(a.name, b.name)))
-                                .map((r) => DropdownMenuItem(
-                                      value: r.id,
-                                      child: Text(r.name),
+                            items:
+                                (modalRegions.toList()..sort(
+                                      (a, b) => _naturalCompare(a.name, b.name),
                                     ))
-                                .toList(),
+                                    .map(
+                                      (r) => DropdownMenuItem(
+                                        value: r.id,
+                                        child: Text(r.name),
+                                      ),
+                                    )
+                                    .toList(),
                             onChanged: (value) async {
                               setModalState(() {
                                 selectedRegionId = value;
@@ -1468,13 +1529,17 @@ class _ChurchManagementScreenState extends State<ChurchManagementScreen> {
                               border: OutlineInputBorder(),
                             ),
                             isExpanded: true,
-                            items: (modalDistricts.toList()
-                                  ..sort((a, b) => _naturalCompare(a.name, b.name)))
-                                .map((d) => DropdownMenuItem(
-                                      value: d.id,
-                                      child: Text(d.name),
+                            items:
+                                (modalDistricts.toList()..sort(
+                                      (a, b) => _naturalCompare(a.name, b.name),
                                     ))
-                                .toList(),
+                                    .map(
+                                      (d) => DropdownMenuItem(
+                                        value: d.id,
+                                        child: Text(d.name),
+                                      ),
+                                    )
+                                    .toList(),
                             onChanged: (value) {
                               setModalState(() => selectedDistrictId = value);
                             },
@@ -1491,7 +1556,8 @@ class _ChurchManagementScreenState extends State<ChurchManagementScreen> {
                 decoration: BoxDecoration(
                   color: Theme.of(context).cardColor,
                   border: Border(
-                      top: BorderSide(color: Theme.of(context).dividerColor)),
+                    top: BorderSide(color: Theme.of(context).dividerColor),
+                  ),
                 ),
                 child: Row(
                   children: [
@@ -1513,9 +1579,10 @@ class _ChurchManagementScreenState extends State<ChurchManagementScreen> {
                             try {
                               final memberCount =
                                   memberCountController.text.trim().isNotEmpty
-                                      ? int.tryParse(
-                                          memberCountController.text.trim())
-                                      : null;
+                                  ? int.tryParse(
+                                      memberCountController.text.trim(),
+                                    )
+                                  : null;
 
                               // Require organization hierarchy selections
                               if (selectedMissionId == null ||
@@ -1524,7 +1591,8 @@ class _ChurchManagementScreenState extends State<ChurchManagementScreen> {
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   const SnackBar(
                                     content: Text(
-                                        'Please select Mission, Region, and District'),
+                                      'Please select Mission, Region, and District',
+                                    ),
                                     backgroundColor: Colors.orange,
                                   ),
                                 );
@@ -1549,15 +1617,17 @@ class _ChurchManagementScreenState extends State<ChurchManagementScreen> {
                                   districtId: selectedDistrictId,
                                 );
 
-                                await _churchService
-                                    .updateChurch(updatedChurch);
+                                await _churchService.updateChurch(
+                                  updatedChurch,
+                                );
 
                                 if (mounted) {
                                   Navigator.pop(context);
                                   ScaffoldMessenger.of(context).showSnackBar(
                                     const SnackBar(
-                                      content:
-                                          Text('Church updated successfully'),
+                                      content: Text(
+                                        'Church updated successfully',
+                                      ),
                                       backgroundColor: Colors.green,
                                     ),
                                   );
@@ -1565,12 +1635,12 @@ class _ChurchManagementScreenState extends State<ChurchManagementScreen> {
                               } else {
                                 // Create new church
                                 final authProvider = Provider.of<AuthProvider>(
-                                    context,
-                                    listen: false);
+                                  context,
+                                  listen: false,
+                                );
                                 final currentUser = authProvider.user;
                                 final newChurch = Church(
-                                  id: DateTime.now()
-                                      .millisecondsSinceEpoch
+                                  id: DateTime.now().millisecondsSinceEpoch
                                       .toString(),
                                   userId: currentUser?.uid ?? 'system',
                                   churchName: churchNameController.text.trim(),
@@ -1594,8 +1664,9 @@ class _ChurchManagementScreenState extends State<ChurchManagementScreen> {
                                   Navigator.pop(context);
                                   ScaffoldMessenger.of(context).showSnackBar(
                                     const SnackBar(
-                                      content:
-                                          Text('Church created successfully'),
+                                      content: Text(
+                                        'Church created successfully',
+                                      ),
                                       backgroundColor: Colors.green,
                                     ),
                                   );
@@ -1618,8 +1689,9 @@ class _ChurchManagementScreenState extends State<ChurchManagementScreen> {
                           foregroundColor: Colors.white,
                           padding: const EdgeInsets.symmetric(vertical: 16),
                         ),
-                        child:
-                            Text(isEditing ? 'Update Church' : 'Create Church'),
+                        child: Text(
+                          isEditing ? 'Update Church' : 'Create Church',
+                        ),
                       ),
                     ),
                   ],
@@ -1712,8 +1784,11 @@ class _ChurchManagementScreenState extends State<ChurchManagementScreen> {
                   children: [
                     Row(
                       children: [
-                        const Icon(Icons.transform,
-                            size: 16, color: Colors.purple),
+                        const Icon(
+                          Icons.transform,
+                          size: 16,
+                          color: Colors.purple,
+                        ),
                         const SizedBox(width: 8),
                         Flexible(
                           child: Text(
@@ -1748,8 +1823,11 @@ class _ChurchManagementScreenState extends State<ChurchManagementScreen> {
                   children: [
                     Row(
                       children: [
-                        const Icon(Icons.people_alt,
-                            size: 16, color: Colors.teal),
+                        const Icon(
+                          Icons.people_alt,
+                          size: 16,
+                          color: Colors.teal,
+                        ),
                         const SizedBox(width: 8),
                         Text(
                           'Fix User/Staff Regions',
@@ -1769,113 +1847,122 @@ class _ChurchManagementScreenState extends State<ChurchManagementScreen> {
                 ),
               ),
               const SizedBox(height: 12),
-            if (isNorthSabahMission) ...[
-              // Special option for North Sabah Mission
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: Colors.blue.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: Colors.blue),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        const Icon(Icons.auto_fix_high,
-                            size: 16, color: Colors.blue),
-                        const SizedBox(width: 8),
-                        Text(
-                          'Fix NSM Regions',
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
+              if (isNorthSabahMission) ...[
+                // Special option for North Sabah Mission
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Colors.blue.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: Colors.blue),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          const Icon(
+                            Icons.auto_fix_high,
+                            size: 16,
                             color: Colors.blue,
                           ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      '• Keep NSM Region 1-4\n• Reassign Region 5-12 to Sabah Mission\n• Preserves all IDs, districts, and churches',
-                      style: TextStyle(fontSize: 12),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 12),
-            ],
-            if (isSabahMission) ...[
-              // Restore from JSON
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: Colors.green.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: Colors.green),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        const Icon(Icons.restore,
-                            size: 16, color: Colors.green),
-                        const SizedBox(width: 8),
-                        Text(
-                          'Restore from JSON',
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            color: Colors.green,
+                          const SizedBox(width: 8),
+                          Text(
+                            'Fix NSM Regions',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              color: Colors.blue,
+                            ),
                           ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      '• Restore all 10 regions from churches_SAB.json\n• Create/update districts and churches\n• Preserves existing church data',
-                      style: TextStyle(fontSize: 12),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 12),
-            ],
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: Colors.orange.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: Colors.orange),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      const Icon(Icons.cleaning_services,
-                          size: 16, color: Colors.orange),
-                      const SizedBox(width: 8),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
                       Text(
-                        'Clean Duplicates',
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          color: Colors.orange,
-                        ),
+                        '• Keep NSM Region 1-4\n• Reassign Region 5-12 to Sabah Mission\n• Preserves all IDs, districts, and churches',
+                        style: TextStyle(fontSize: 12),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 8),
-                  Text(
-                    '• Keeps the most recent region\n• Removes older duplicates\n• Cannot be undone',
-                    style: TextStyle(fontSize: 12),
+                ),
+                const SizedBox(height: 12),
+              ],
+              if (isSabahMission) ...[
+                // Restore from JSON
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Colors.green.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: Colors.green),
                   ),
-                ],
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          const Icon(
+                            Icons.restore,
+                            size: 16,
+                            color: Colors.green,
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            'Restore from JSON',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              color: Colors.green,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        '• Restore all 10 regions from churches_SAB.json\n• Create/update districts and churches\n• Preserves existing church data',
+                        style: TextStyle(fontSize: 12),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ],
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Colors.orange.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: Colors.orange),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(
+                          Icons.cleaning_services,
+                          size: 16,
+                          color: Colors.orange,
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          'Clean Duplicates',
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            color: Colors.orange,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      '• Keeps the most recent region\n• Removes older duplicates\n• Cannot be undone',
+                      style: TextStyle(fontSize: 12),
+                    ),
+                  ],
+                ),
               ),
-            ),
-          ],
-        ),
-      ), // Closes SingleChildScrollView
+            ],
+          ),
+        ), // Closes SingleChildScrollView
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
@@ -1999,7 +2086,9 @@ class _ChurchManagementScreenState extends State<ChurchManagementScreen> {
         await showDialog(
           context: context,
           builder: (context) => AlertDialog(
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+            ),
             title: const Row(
               children: [
                 Icon(Icons.check_circle, color: Colors.green),
@@ -2131,7 +2220,9 @@ class _ChurchManagementScreenState extends State<ChurchManagementScreen> {
         await showDialog(
           context: context,
           builder: (context) => AlertDialog(
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+            ),
             title: const Row(
               children: [
                 Icon(Icons.check_circle, color: Colors.green),
@@ -2264,7 +2355,9 @@ class _ChurchManagementScreenState extends State<ChurchManagementScreen> {
     );
 
     try {
-      final result = await _regionService.cleanupDuplicateRegions(_selectedMissionId!);
+      final result = await _regionService.cleanupDuplicateRegions(
+        _selectedMissionId!,
+      );
 
       if (!mounted) return;
       Navigator.pop(context); // Close loading dialog
@@ -2276,7 +2369,9 @@ class _ChurchManagementScreenState extends State<ChurchManagementScreen> {
         await showDialog(
           context: context,
           builder: (context) => AlertDialog(
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+            ),
             title: Row(
               children: [
                 Icon(
@@ -2385,9 +2480,9 @@ class _ChurchManagementScreenState extends State<ChurchManagementScreen> {
                 );
               } catch (e) {
                 if (!context.mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text('Error: $e')),
-                );
+                ScaffoldMessenger.of(
+                  context,
+                ).showSnackBar(SnackBar(content: Text('Error: $e')));
               }
             },
             style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
@@ -2439,7 +2534,9 @@ class _ChurchManagementScreenState extends State<ChurchManagementScreen> {
         await showDialog(
           context: context,
           builder: (context) => AlertDialog(
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+            ),
             title: const Row(
               children: [
                 Icon(Icons.check_circle, color: Colors.purple),
@@ -2585,7 +2682,8 @@ class _ChurchManagementScreenState extends State<ChurchManagementScreen> {
     );
 
     try {
-      final result = await _userStaffMigrationService.migrateUserAndStaffRegionReferences();
+      final result = await _userStaffMigrationService
+          .migrateUserAndStaffRegionReferences();
 
       if (!mounted) return;
       Navigator.pop(context); // Close loading dialog
@@ -2599,7 +2697,9 @@ class _ChurchManagementScreenState extends State<ChurchManagementScreen> {
         await showDialog(
           context: context,
           builder: (context) => AlertDialog(
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+            ),
             title: const Row(
               children: [
                 Icon(Icons.check_circle, color: Colors.teal),
@@ -2642,13 +2742,19 @@ class _ChurchManagementScreenState extends State<ChurchManagementScreen> {
                       const SizedBox(height: 4),
                       Text(
                         '→ Total Fixed: ${usersUpdated + staffUpdated}',
-                        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                       if (usersSkipped + staffSkipped > 0) ...[
                         const SizedBox(height: 8),
                         Text(
                           'ℹ Skipped: ${usersSkipped + staffSkipped} (already correct or no region)',
-                          style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: Colors.grey[600],
+                          ),
                         ),
                       ],
                     ],

@@ -1,3 +1,5 @@
+import 'package:pastor_report/widgets/navigation_page_design.dart';
+import 'package:pastor_report/widgets/statistic_card.dart';
 import 'package:flutter/material.dart';
 import 'package:pastor_report/models/district_model.dart';
 import 'package:pastor_report/models/region_model.dart';
@@ -68,13 +70,15 @@ class _DistrictManagementScreenState extends State<DistrictManagementScreen> {
             }
           } catch (e) {
             debugPrint(
-                'DistrictManagement: Failed to resolve district by name "$districtRef": $e');
+              'DistrictManagement: Failed to resolve district by name "$districtRef": $e',
+            );
           }
         }
 
         // Ensure mission is synced when district is found
         if (district != null && district.missionId.isNotEmpty) {
-          final needsMissionUpdate = _currentMissionId == null ||
+          final needsMissionUpdate =
+              _currentMissionId == null ||
               _currentMissionId!.isEmpty ||
               _currentMissionId != district.missionId;
 
@@ -86,7 +90,8 @@ class _DistrictManagementScreenState extends State<DistrictManagementScreen> {
               );
             } catch (e) {
               debugPrint(
-                  'DistrictManagement: Failed to synchronize mission for user: $e');
+                'DistrictManagement: Failed to synchronize mission for user: $e',
+              );
             }
           }
 
@@ -141,33 +146,34 @@ class _DistrictManagementScreenState extends State<DistrictManagementScreen> {
     final colorScheme = theme.colorScheme;
 
     if (_isLoading) {
-      return const Scaffold(
-        body: Center(child: CircularProgressIndicator()),
-      );
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
-      body: WebWrapper(child: RefreshIndicator(
-        onRefresh: () async {
-          setState(() {});
-        },
-        child: CustomScrollView(
-          slivers: [
-            _buildModernAppBar(),
-            if (_isSuperAdmin) _buildMissionSelector(),
-            _buildSearchSection(),
-            if (_effectiveMissionId != null) ...[
-              _buildRegionFilter(),
-              _buildStatsCards(),
-              _buildDistrictsList(),
-            ] else
-              _buildSelectMissionPrompt(),
-            const SliverToBoxAdapter(child: SizedBox(height: 100)),
-          ],
+      body: WebWrapper(
+        child: RefreshIndicator(
+          onRefresh: () async {
+            setState(() {});
+          },
+          child: CustomScrollView(
+            slivers: [
+              _buildModernAppBar(),
+              if (_isSuperAdmin) _buildMissionSelector(),
+              _buildSearchSection(),
+              if (_effectiveMissionId != null) ...[
+                _buildRegionFilter(),
+                _buildStatsCards(),
+                _buildDistrictsList(),
+              ] else
+                _buildSelectMissionPrompt(),
+              const SliverToBoxAdapter(child: SizedBox(height: 100)),
+            ],
+          ),
         ),
-      )),
-      floatingActionButton: _effectiveMissionId != null &&
+      ),
+      floatingActionButton:
+          _effectiveMissionId != null &&
               _currentUser?.userRole != UserRole.districtPastor
           ? FloatingActionButton.extended(
               onPressed: () => _showAddDistrictDialog(),
@@ -305,8 +311,10 @@ class _DistrictManagementScreenState extends State<DistrictManagementScreen> {
                   initialValue: _selectedMissionId,
                   decoration: InputDecoration(
                     labelText: 'Select Mission to Manage',
-                    prefixIcon:
-                        Icon(Icons.business, color: colorScheme.primary),
+                    prefixIcon: Icon(
+                      Icons.business,
+                      color: colorScheme.primary,
+                    ),
                     filled: true,
                     fillColor: colorScheme.surface,
                     border: OutlineInputBorder(
@@ -316,7 +324,8 @@ class _DistrictManagementScreenState extends State<DistrictManagementScreen> {
                     enabledBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(8),
                       borderSide: BorderSide(
-                          color: colorScheme.primary.withOpacity(0.5)),
+                        color: colorScheme.primary.withOpacity(0.5),
+                      ),
                     ),
                   ),
                   items: [
@@ -324,10 +333,12 @@ class _DistrictManagementScreenState extends State<DistrictManagementScreen> {
                       value: null,
                       child: Text('Select a mission...'),
                     ),
-                    ...missions.map((mission) => DropdownMenuItem(
-                          value: mission.id,
-                          child: Text(mission.name),
-                        )),
+                    ...missions.map(
+                      (mission) => DropdownMenuItem(
+                        value: mission.id,
+                        child: Text(mission.name),
+                      ),
+                    ),
                   ],
                   onChanged: (value) {
                     setState(() {
@@ -428,8 +439,10 @@ class _DistrictManagementScreenState extends State<DistrictManagementScreen> {
                   ),
                   focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
-                    borderSide:
-                        BorderSide(color: colorScheme.primary, width: 2),
+                    borderSide: BorderSide(
+                      color: colorScheme.primary,
+                      width: 2,
+                    ),
                   ),
                 ),
                 items: [
@@ -437,10 +450,12 @@ class _DistrictManagementScreenState extends State<DistrictManagementScreen> {
                     value: null,
                     child: Text('All Regions'),
                   ),
-                  ...regions.map((region) => DropdownMenuItem(
-                        value: region.id,
-                        child: Text(region.name),
-                      )),
+                  ...regions.map(
+                    (region) => DropdownMenuItem(
+                      value: region.id,
+                      child: Text(region.name),
+                    ),
+                  ),
                 ],
                 onChanged: (value) {
                   setState(() => _selectedRegionFilter = value);
@@ -466,30 +481,27 @@ class _DistrictManagementScreenState extends State<DistrictManagementScreen> {
             final totalDistricts = districts.length;
             final filteredDistricts = _selectedRegionFilter != null
                 ? districts
-                    .where((d) => d.regionId == _selectedRegionFilter)
-                    .length
+                      .where((d) => d.regionId == _selectedRegionFilter)
+                      .length
                 : totalDistricts;
 
-            return Row(
+            return ResponsiveCardGrid(
+              minCardWidth: 130,
+              maxColumns: 2,
               children: [
-                Expanded(
-                  child: _buildStatCard(
-                    title: 'Total Districts',
-                    value: totalDistricts.toString(),
-                    icon: Icons.location_city,
-                    color: colorScheme.primary,
-                  ),
+                _buildStatCard(
+                  title: 'Total Districts',
+                  value: totalDistricts.toString(),
+                  icon: Icons.location_city,
+                  color: colorScheme.primary,
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: _buildStatCard(
-                    title: _selectedRegionFilter != null
-                        ? 'In Region'
-                        : 'All Districts',
-                    value: filteredDistricts.toString(),
-                    icon: Icons.filter_list,
-                    color: colorScheme.secondary,
-                  ),
+                _buildStatCard(
+                  title: _selectedRegionFilter != null
+                      ? 'In Region'
+                      : 'All Districts',
+                  value: filteredDistricts.toString(),
+                  icon: Icons.filter_list,
+                  color: colorScheme.secondary,
                 ),
               ],
             );
@@ -504,60 +516,13 @@ class _DistrictManagementScreenState extends State<DistrictManagementScreen> {
     required String value,
     required IconData icon,
     required Color color,
-  }) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: theme.cardColor,
-        borderRadius: BorderRadius.circular(12),
-        boxShadow: [
-          BoxShadow(
-            color: colorScheme.shadow.withOpacity(0.1),
-            blurRadius: 10,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: color.withOpacity(0.1),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Icon(icon, color: color, size: 20),
-              ),
-              const Spacer(),
-              Text(
-                value,
-                style: TextStyle(
-                  fontSize: 24,
-                  fontWeight: FontWeight.bold,
-                  color: color,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(
-            title,
-            style: TextStyle(
-              fontSize: 12,
-              color: colorScheme.onSurfaceVariant,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+  }) => StatisticCard(
+    label: title,
+    value: value,
+    icon: icon,
+    accent: color,
+    valueFontSize: 32,
+  );
 
   Widget _buildSelectMissionPrompt() {
     final theme = Theme.of(context);
@@ -567,11 +532,7 @@ class _DistrictManagementScreenState extends State<DistrictManagementScreen> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(
-              Icons.business,
-              size: 64,
-              color: theme.colorScheme.outline,
-            ),
+            Icon(Icons.business, size: 64, color: theme.colorScheme.outline),
             const SizedBox(height: 16),
             Text(
               'Select a Mission',
@@ -633,12 +594,12 @@ class _DistrictManagementScreenState extends State<DistrictManagementScreen> {
         // Apply search filter
         if (_searchQuery.isNotEmpty) {
           districts = districts.where((district) {
-            return district.name
-                    .toLowerCase()
-                    .contains(_searchQuery.toLowerCase()) ||
-                district.code
-                    .toLowerCase()
-                    .contains(_searchQuery.toLowerCase());
+            return district.name.toLowerCase().contains(
+                  _searchQuery.toLowerCase(),
+                ) ||
+                district.code.toLowerCase().contains(
+                  _searchQuery.toLowerCase(),
+                );
           }).toList();
         }
 
@@ -681,17 +642,13 @@ class _DistrictManagementScreenState extends State<DistrictManagementScreen> {
         }
 
         return SliverList(
-          delegate: SliverChildBuilderDelegate(
-            (context, index) {
-              final district = districts[index];
-              return Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                child: _buildDistrictCard(district),
-              );
-            },
-            childCount: districts.length,
-          ),
+          delegate: SliverChildBuilderDelegate((context, index) {
+            final district = districts[index];
+            return Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+              child: _buildDistrictCard(district),
+            );
+          }, childCount: districts.length),
         );
       },
     );
@@ -793,8 +750,11 @@ class _DistrictManagementScreenState extends State<DistrictManagementScreen> {
                       value: 'edit',
                       child: Row(
                         children: [
-                          Icon(Icons.edit,
-                              size: 20, color: colorScheme.primary),
+                          Icon(
+                            Icons.edit,
+                            size: 20,
+                            color: colorScheme.primary,
+                          ),
                           const SizedBox(width: 8),
                           const Text('Edit'),
                         ],
@@ -804,8 +764,11 @@ class _DistrictManagementScreenState extends State<DistrictManagementScreen> {
                       value: 'delete',
                       child: Row(
                         children: [
-                          Icon(Icons.delete,
-                              size: 20, color: colorScheme.error),
+                          Icon(
+                            Icons.delete,
+                            size: 20,
+                            color: colorScheme.error,
+                          ),
                           const SizedBox(width: 8),
                           const Text('Delete'),
                         ],
@@ -853,7 +816,9 @@ class _DistrictManagementScreenState extends State<DistrictManagementScreen> {
             ),
             _buildDetailRow('Created By', district.createdBy),
             _buildDetailRow(
-                'Created', district.createdAt.toString().split('.')[0]),
+              'Created',
+              district.createdAt.toString().split('.')[0],
+            ),
           ],
         ),
         actions: [
@@ -886,9 +851,7 @@ class _DistrictManagementScreenState extends State<DistrictManagementScreen> {
               style: const TextStyle(fontWeight: FontWeight.w600),
             ),
           ),
-          Expanded(
-            child: Text(value),
-          ),
+          Expanded(child: Text(value)),
         ],
       ),
     );
@@ -953,15 +916,17 @@ class _DistrictManagementScreenState extends State<DistrictManagementScreen> {
                   ),
                   const SizedBox(height: 16),
                   StreamBuilder<List<Region>>(
-                    stream: _regionService
-                        .streamRegionsByMission(_effectiveMissionId!),
+                    stream: _regionService.streamRegionsByMission(
+                      _effectiveMissionId!,
+                    ),
                     builder: (context, snapshot) {
                       final regions = snapshot.data ?? [];
                       if (regions.isEmpty) {
                         return Text(
                           'No regions available. Please create a region first.',
                           style: TextStyle(
-                              color: Theme.of(context).colorScheme.error),
+                            color: Theme.of(context).colorScheme.error,
+                          ),
                         );
                       }
 
@@ -972,10 +937,12 @@ class _DistrictManagementScreenState extends State<DistrictManagementScreen> {
                           border: OutlineInputBorder(),
                         ),
                         items: regions
-                            .map((region) => DropdownMenuItem(
-                                  value: region.id,
-                                  child: Text(region.name),
-                                ))
+                            .map(
+                              (region) => DropdownMenuItem(
+                                value: region.id,
+                                child: Text(region.name),
+                              ),
+                            )
                             .toList(),
                         validator: (value) {
                           if (value == null) {
@@ -1007,7 +974,9 @@ class _DistrictManagementScreenState extends State<DistrictManagementScreen> {
 
                   // Check if code already exists
                   final exists = await _districtService.isDistrictCodeExists(
-                      code, _effectiveMissionId!);
+                    code,
+                    _effectiveMissionId!,
+                  );
                   if (exists && mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
@@ -1035,8 +1004,9 @@ class _DistrictManagementScreenState extends State<DistrictManagementScreen> {
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
                           content: const Text('District created successfully'),
-                          backgroundColor:
-                              Theme.of(context).colorScheme.primary,
+                          backgroundColor: Theme.of(
+                            context,
+                          ).colorScheme.primary,
                         ),
                       );
                     }
@@ -1107,8 +1077,9 @@ class _DistrictManagementScreenState extends State<DistrictManagementScreen> {
                   ),
                   const SizedBox(height: 16),
                   StreamBuilder<List<Region>>(
-                    stream: _regionService
-                        .streamRegionsByMission(_effectiveMissionId!),
+                    stream: _regionService.streamRegionsByMission(
+                      _effectiveMissionId!,
+                    ),
                     builder: (context, snapshot) {
                       final regions = snapshot.data ?? [];
 
@@ -1119,10 +1090,12 @@ class _DistrictManagementScreenState extends State<DistrictManagementScreen> {
                           border: OutlineInputBorder(),
                         ),
                         items: regions
-                            .map((region) => DropdownMenuItem(
-                                  value: region.id,
-                                  child: Text(region.name),
-                                ))
+                            .map(
+                              (region) => DropdownMenuItem(
+                                value: region.id,
+                                child: Text(region.name),
+                              ),
+                            )
                             .toList(),
                         validator: (value) {
                           if (value == null) {
@@ -1155,7 +1128,9 @@ class _DistrictManagementScreenState extends State<DistrictManagementScreen> {
                   // Check if code already exists (excluding current district)
                   if (code != district.code) {
                     final exists = await _districtService.isDistrictCodeExists(
-                        code, _effectiveMissionId!);
+                      code,
+                      _effectiveMissionId!,
+                    );
                     if (exists && mounted) {
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
@@ -1180,8 +1155,9 @@ class _DistrictManagementScreenState extends State<DistrictManagementScreen> {
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
                           content: const Text('District updated successfully'),
-                          backgroundColor:
-                              Theme.of(context).colorScheme.primary,
+                          backgroundColor: Theme.of(
+                            context,
+                          ).colorScheme.primary,
                         ),
                       );
                     }

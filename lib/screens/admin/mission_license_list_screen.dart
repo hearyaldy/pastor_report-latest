@@ -1,3 +1,5 @@
+import 'package:pastor_report/widgets/navigation_page_design.dart';
+import 'package:pastor_report/widgets/statistic_card.dart';
 // lib/screens/admin/mission_license_list_screen.dart
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -19,7 +21,8 @@ class MissionLicenseListScreen extends StatefulWidget {
   const MissionLicenseListScreen({super.key});
 
   @override
-  State<MissionLicenseListScreen> createState() => _MissionLicenseListScreenState();
+  State<MissionLicenseListScreen> createState() =>
+      _MissionLicenseListScreenState();
 }
 
 class _MissionLicenseListScreenState extends State<MissionLicenseListScreen> {
@@ -43,7 +46,9 @@ class _MissionLicenseListScreenState extends State<MissionLicenseListScreen> {
     try {
       final missions = await MissionService().getAllMissions();
       final counts = await Future.wait(
-        missions.map((m) => ChurchService.instance.getChurchesByMissionId(m.id)),
+        missions.map(
+          (m) => ChurchService.instance.getChurchesByMissionId(m.id),
+        ),
       );
       if (!mounted) return;
       setState(() {
@@ -87,7 +92,10 @@ class _MissionLicenseListScreenState extends State<MissionLicenseListScreen> {
                         children: [
                           Text(_loadError!, textAlign: TextAlign.center),
                           const SizedBox(height: 12),
-                          ElevatedButton(onPressed: _loadMissions, child: const Text('Retry')),
+                          ElevatedButton(
+                            onPressed: _loadMissions,
+                            child: const Text('Retry'),
+                          ),
                         ],
                       ),
                     ),
@@ -140,7 +148,11 @@ class _MissionLicenseListScreenState extends State<MissionLicenseListScreen> {
                       color: Colors.white.withValues(alpha: 0.2),
                       borderRadius: BorderRadius.circular(12),
                     ),
-                    child: const Icon(Icons.verified_outlined, size: 28, color: Colors.white),
+                    child: const Icon(
+                      Icons.verified_outlined,
+                      size: 28,
+                      color: Colors.white,
+                    ),
                   ),
                   const SizedBox(width: 16),
                   const Expanded(
@@ -149,8 +161,11 @@ class _MissionLicenseListScreenState extends State<MissionLicenseListScreen> {
                       children: [
                         Text(
                           'Mission Licenses',
-                          style:
-                              TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: Colors.white),
+                          style: TextStyle(
+                            fontSize: 24,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.white,
+                          ),
                         ),
                         Text(
                           'Track plan, status, and billing per mission',
@@ -166,7 +181,11 @@ class _MissionLicenseListScreenState extends State<MissionLicenseListScreen> {
         ),
       ),
       actions: [
-        IconButton(icon: const Icon(Icons.refresh), tooltip: 'Refresh', onPressed: _loadMissions),
+        IconButton(
+          icon: const Icon(Icons.refresh),
+          tooltip: 'Refresh',
+          onPressed: _loadMissions,
+        ),
       ],
     );
   }
@@ -175,33 +194,53 @@ class _MissionLicenseListScreenState extends State<MissionLicenseListScreen> {
     return SliverToBoxAdapter(
       child: Consumer<MissionLicenseProvider>(
         builder: (context, licenseProvider, _) {
-          final licensesByMission = {for (final l in licenseProvider.allLicenses) l.missionId: l};
-          final licensedCount = _missions.where((m) => licensesByMission[m.id] != null).length;
+          final licensesByMission = {
+            for (final l in licenseProvider.allLicenses) l.missionId: l,
+          };
+          final licensedCount = _missions
+              .where((m) => licensesByMission[m.id] != null)
+              .length;
           // monthlyAmount holds whatever's charged per its own billing
           // cycle, so annual licenses need dividing by 12 to combine with
           // monthly ones into a single "projected per month" figure.
           final projectedMonthly = licenseProvider.allLicenses
-              .where((l) => l.status == LicenseStatus.active || l.status == LicenseStatus.trial)
+              .where(
+                (l) =>
+                    l.status == LicenseStatus.active ||
+                    l.status == LicenseStatus.trial,
+              )
               .fold<double>(
-                  0, (sum, l) => sum + (l.billingCycle == 'annual' ? l.monthlyAmount / 12 : l.monthlyAmount));
+                0,
+                (sum, l) =>
+                    sum +
+                    (l.billingCycle == 'annual'
+                        ? l.monthlyAmount / 12
+                        : l.monthlyAmount),
+              );
 
           return Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-            child: Row(
+            child: ResponsiveCardGrid(
+              minCardWidth: 130,
+              maxColumns: 3,
               children: [
-                Expanded(
-                  child: _buildStatCard(
-                      'Missions', '${_missions.length}', Icons.public, Colors.blue),
+                _buildStatCard(
+                  'Missions',
+                  '${_missions.length}',
+                  Icons.public,
+                  Colors.blue,
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: _buildStatCard(
-                      'Licensed', '$licensedCount', Icons.verified, Colors.green),
+                _buildStatCard(
+                  'Licensed',
+                  '$licensedCount',
+                  Icons.verified,
+                  Colors.green,
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: _buildStatCard('Monthly', 'RM${projectedMonthly.toStringAsFixed(0)}',
-                      Icons.payments_outlined, Colors.indigo),
+                _buildStatCard(
+                  'Monthly',
+                  'RM${projectedMonthly.toStringAsFixed(0)}',
+                  Icons.payments_outlined,
+                  Colors.indigo,
                 ),
               ],
             ),
@@ -211,49 +250,26 @@ class _MissionLicenseListScreenState extends State<MissionLicenseListScreen> {
     );
   }
 
-  Widget _buildStatCard(String title, String value, IconData icon, Color color) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: Theme.of(context).colorScheme.shadow.withValues(alpha: 0.1),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(6),
-                decoration:
-                    BoxDecoration(color: color.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(8)),
-                child: Icon(icon, color: color, size: 18),
-              ),
-              const Spacer(),
-              Text(value, style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: color)),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(title,
-              style: TextStyle(
-                  fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant)),
-        ],
-      ),
-    );
-  }
+  Widget _buildStatCard(
+    String title,
+    String value,
+    IconData icon,
+    Color color,
+  ) => StatisticCard(
+    label: title,
+    value: value,
+    icon: icon,
+    accent: color,
+    valueFontSize: 32,
+  );
 
   Widget _buildMissionsList() {
     return SliverToBoxAdapter(
       child: Consumer<MissionLicenseProvider>(
         builder: (context, licenseProvider, _) {
-          final licensesByMission = {for (final l in licenseProvider.allLicenses) l.missionId: l};
+          final licensesByMission = {
+            for (final l in licenseProvider.allLicenses) l.missionId: l,
+          };
           return Padding(
             padding: const EdgeInsets.all(16),
             child: Column(
@@ -269,14 +285,19 @@ class _MissionLicenseListScreenState extends State<MissionLicenseListScreen> {
     );
   }
 
-  Widget _buildMissionCard(Mission mission, int churchCount, MissionLicense? license) {
+  Widget _buildMissionCard(
+    Mission mission,
+    int churchCount,
+    MissionLicense? license,
+  ) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final statusColor = license == null
         ? colorScheme.onSurfaceVariant
-        : (license.status == LicenseStatus.active || license.status == LicenseStatus.trial)
-            ? Colors.green.shade700
-            : Colors.red.shade700;
+        : (license.status == LicenseStatus.active ||
+              license.status == LicenseStatus.trial)
+        ? Colors.green.shade700
+        : Colors.red.shade700;
 
     return Container(
       margin: const EdgeInsets.only(bottom: 16),
@@ -310,9 +331,9 @@ class _MissionLicenseListScreenState extends State<MissionLicenseListScreen> {
                     license == null
                         ? Icons.help_outline
                         : (license.status == LicenseStatus.active ||
-                                license.status == LicenseStatus.trial)
-                            ? Icons.verified
-                            : Icons.error_outline,
+                              license.status == LicenseStatus.trial)
+                        ? Icons.verified
+                        : Icons.error_outline,
                     color: statusColor,
                     size: 24,
                   ),
@@ -322,25 +343,46 @@ class _MissionLicenseListScreenState extends State<MissionLicenseListScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(mission.name, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                      Text(
+                        mission.name,
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
                       const SizedBox(height: 4),
-                      Text('$churchCount church(es)',
-                          style: TextStyle(fontSize: 13, color: colorScheme.onSurfaceVariant)),
+                      Text(
+                        '$churchCount church(es)',
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                      ),
                       const SizedBox(height: 6),
                       if (license == null)
-                        Text('No license record yet',
-                            style: TextStyle(fontSize: 13, color: statusColor, fontWeight: FontWeight.w500))
+                        Text(
+                          'No license record yet',
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: statusColor,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        )
                       else
                         Wrap(
                           spacing: 8,
                           runSpacing: 4,
                           children: [
-                            _buildBadge(license.plan.label, colorScheme.primary),
+                            _buildBadge(
+                              license.plan.label,
+                              colorScheme.primary,
+                            ),
                             _buildBadge(license.status.label, statusColor),
                             if (license.monthlyAmount > 0)
                               _buildBadge(
-                                  'RM${license.monthlyAmount.toStringAsFixed(0)}/${license.billingCycle == 'annual' ? 'yr' : 'mo'}',
-                                  Colors.indigo),
+                                'RM${license.monthlyAmount.toStringAsFixed(0)}/${license.billingCycle == 'annual' ? 'yr' : 'mo'}',
+                                Colors.indigo,
+                              ),
                           ],
                         ),
                     ],
@@ -364,7 +406,9 @@ class _MissionLicenseListScreenState extends State<MissionLicenseListScreen> {
   void _generateInvoice(Mission mission, MissionLicense license) {
     if (license.billingEmail != null && license.billingEmail!.isNotEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Address the email to: ${license.billingEmail}')),
+        SnackBar(
+          content: Text('Address the email to: ${license.billingEmail}'),
+        ),
       );
     }
     Navigator.push(
@@ -388,32 +432,54 @@ class _MissionLicenseListScreenState extends State<MissionLicenseListScreen> {
         color: color.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(8),
       ),
-      child: Text(text, style: TextStyle(fontSize: 11, color: color, fontWeight: FontWeight.w600)),
+      child: Text(
+        text,
+        style: TextStyle(
+          fontSize: 11,
+          color: color,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
     );
   }
 
   Future<void> _showEditDialog(
-      Mission mission, int churchCount, MissionLicense? existing) async {
-    final existingLicense = existing ??
+    Mission mission,
+    int churchCount,
+    MissionLicense? existing,
+  ) async {
+    final existingLicense =
+        existing ??
         MissionLicense(
           missionId: mission.id,
           churchCountAtBilling: churchCount,
-          monthlyAmount: suggestedMonthlyAmount(plan: LicensePlan.standard, churchCount: churchCount),
+          monthlyAmount: suggestedMonthlyAmount(
+            plan: LicensePlan.standard,
+            churchCount: churchCount,
+          ),
           setupFee: suggestedSetupFee(churchCount: churchCount),
         );
 
     var plan = existingLicense.plan;
     var status = existingLicense.status;
     var billingCycle = existingLicense.billingCycle;
-    final amountController =
-        TextEditingController(text: existingLicense.monthlyAmount.toStringAsFixed(2));
-    final setupFeeController =
-        TextEditingController(text: existingLicense.setupFee.toStringAsFixed(2));
+    final amountController = TextEditingController(
+      text: existingLicense.monthlyAmount.toStringAsFixed(2),
+    );
+    final setupFeeController = TextEditingController(
+      text: existingLicense.setupFee.toStringAsFixed(2),
+    );
     var setupFeePaid = existingLicense.setupFeePaid;
     var startDate = existingLicense.startDate ?? DateTime.now();
-    var expiresAt = existingLicense.expiresAt ?? DateTime.now().add(const Duration(days: 30));
-    final notesController = TextEditingController(text: existingLicense.notes ?? '');
-    final billingEmailController = TextEditingController(text: existingLicense.billingEmail ?? '');
+    var expiresAt =
+        existingLicense.expiresAt ??
+        DateTime.now().add(const Duration(days: 30));
+    final notesController = TextEditingController(
+      text: existingLicense.notes ?? '',
+    );
+    final billingEmailController = TextEditingController(
+      text: existingLicense.billingEmail ?? '',
+    );
     final dateFormat = DateFormat('d MMM yyyy');
     var isSaving = false;
     // New records default to the formula; editing an existing one starts in
@@ -424,7 +490,9 @@ class _MissionLicenseListScreenState extends State<MissionLicenseListScreen> {
     await showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
       builder: (context) => StatefulBuilder(
         builder: (context, setSheetState) => Padding(
           padding: EdgeInsets.only(
@@ -441,44 +509,75 @@ class _MissionLicenseListScreenState extends State<MissionLicenseListScreen> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(mission.name,
-                        style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-                    IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(context)),
+                    Text(
+                      mission.name,
+                      style: const TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.close),
+                      onPressed: () => Navigator.pop(context),
+                    ),
                   ],
                 ),
-                Text('$churchCount church(es) currently',
-                    style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
+                Text(
+                  '$churchCount church(es) currently',
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
                 const SizedBox(height: 16),
                 DropdownButtonFormField<LicensePlan>(
                   initialValue: plan,
-                  decoration: const InputDecoration(labelText: 'Plan', border: OutlineInputBorder()),
+                  decoration: const InputDecoration(
+                    labelText: 'Plan',
+                    border: OutlineInputBorder(),
+                  ),
                   items: LicensePlan.values
-                      .map((p) => DropdownMenuItem(value: p, child: Text(p.label)))
+                      .map(
+                        (p) => DropdownMenuItem(value: p, child: Text(p.label)),
+                      )
                       .toList(),
                   onChanged: (v) => setSheetState(() {
                     plan = v ?? plan;
                     if (isAutoCalc) {
-                      amountController.text = (billingCycle == 'annual'
-                              ? suggestedAnnualAmount(plan: plan, churchCount: churchCount)
-                              : suggestedMonthlyAmount(plan: plan, churchCount: churchCount))
-                          .toStringAsFixed(2);
+                      amountController.text =
+                          (billingCycle == 'annual'
+                                  ? suggestedAnnualAmount(
+                                      plan: plan,
+                                      churchCount: churchCount,
+                                    )
+                                  : suggestedMonthlyAmount(
+                                      plan: plan,
+                                      churchCount: churchCount,
+                                    ))
+                              .toStringAsFixed(2);
                     }
                   }),
                 ),
                 const SizedBox(height: 16),
                 DropdownButtonFormField<LicenseStatus>(
                   initialValue: status,
-                  decoration: const InputDecoration(labelText: 'Status', border: OutlineInputBorder()),
+                  decoration: const InputDecoration(
+                    labelText: 'Status',
+                    border: OutlineInputBorder(),
+                  ),
                   items: LicenseStatus.values
-                      .map((s) => DropdownMenuItem(value: s, child: Text(s.label)))
+                      .map(
+                        (s) => DropdownMenuItem(value: s, child: Text(s.label)),
+                      )
                       .toList(),
                   onChanged: (v) => setSheetState(() => status = v ?? status),
                 ),
                 const SizedBox(height: 16),
                 DropdownButtonFormField<String>(
                   initialValue: billingCycle,
-                  decoration:
-                      const InputDecoration(labelText: 'Billing cycle', border: OutlineInputBorder()),
+                  decoration: const InputDecoration(
+                    labelText: 'Billing cycle',
+                    border: OutlineInputBorder(),
+                  ),
                   items: const [
                     DropdownMenuItem(value: 'monthly', child: Text('Monthly')),
                     DropdownMenuItem(value: 'annual', child: Text('Annual')),
@@ -492,15 +591,24 @@ class _MissionLicenseListScreenState extends State<MissionLicenseListScreen> {
                     // whatever manual figure is already there, so picking
                     // Annual never just relabels the old monthly number.
                     if (isAutoCalc) {
-                      amountController.text = (newCycle == 'annual'
-                              ? suggestedAnnualAmount(plan: plan, churchCount: churchCount)
-                              : suggestedMonthlyAmount(plan: plan, churchCount: churchCount))
-                          .toStringAsFixed(2);
+                      amountController.text =
+                          (newCycle == 'annual'
+                                  ? suggestedAnnualAmount(
+                                      plan: plan,
+                                      churchCount: churchCount,
+                                    )
+                                  : suggestedMonthlyAmount(
+                                      plan: plan,
+                                      churchCount: churchCount,
+                                    ))
+                              .toStringAsFixed(2);
                     } else {
-                      final current = double.tryParse(amountController.text) ?? 0;
+                      final current =
+                          double.tryParse(amountController.text) ?? 0;
                       if (current > 0) {
-                        final converted =
-                            newCycle == 'annual' ? current * 12 * 0.85 : current / (12 * 0.85);
+                        final converted = newCycle == 'annual'
+                            ? current * 12 * 0.85
+                            : current / (12 * 0.85);
                         amountController.text = converted.toStringAsFixed(2);
                       }
                     }
@@ -524,12 +632,20 @@ class _MissionLicenseListScreenState extends State<MissionLicenseListScreen> {
                   onChanged: (v) => setSheetState(() {
                     isAutoCalc = v;
                     if (isAutoCalc) {
-                      amountController.text = (billingCycle == 'annual'
-                              ? suggestedAnnualAmount(plan: plan, churchCount: churchCount)
-                              : suggestedMonthlyAmount(plan: plan, churchCount: churchCount))
-                          .toStringAsFixed(2);
-                      setupFeeController.text =
-                          suggestedSetupFee(churchCount: churchCount).toStringAsFixed(2);
+                      amountController.text =
+                          (billingCycle == 'annual'
+                                  ? suggestedAnnualAmount(
+                                      plan: plan,
+                                      churchCount: churchCount,
+                                    )
+                                  : suggestedMonthlyAmount(
+                                      plan: plan,
+                                      churchCount: churchCount,
+                                    ))
+                              .toStringAsFixed(2);
+                      setupFeeController.text = suggestedSetupFee(
+                        churchCount: churchCount,
+                      ).toStringAsFixed(2);
                     }
                   }),
                 ),
@@ -537,14 +653,18 @@ class _MissionLicenseListScreenState extends State<MissionLicenseListScreen> {
                 TextField(
                   controller: amountController,
                   enabled: !isAutoCalc,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
                   decoration: InputDecoration(
-                    labelText: billingCycle == 'annual' ? 'Annual amount (RM)' : 'Monthly amount (RM)',
+                    labelText: billingCycle == 'annual'
+                        ? 'Annual amount (RM)'
+                        : 'Monthly amount (RM)',
                     helperText: isAutoCalc
                         ? 'From formula ($churchCount churches, ~15% off for annual)'
                         : billingCycle == 'annual'
-                            ? 'Suggested: RM${suggestedAnnualAmount(plan: plan, churchCount: churchCount).toStringAsFixed(2)} — manual override'
-                            : 'Suggested: RM${suggestedMonthlyAmount(plan: plan, churchCount: churchCount).toStringAsFixed(2)} — manual override',
+                        ? 'Suggested: RM${suggestedAnnualAmount(plan: plan, churchCount: churchCount).toStringAsFixed(2)} — manual override'
+                        : 'Suggested: RM${suggestedMonthlyAmount(plan: plan, churchCount: churchCount).toStringAsFixed(2)} — manual override',
                     border: const OutlineInputBorder(),
                   ),
                 ),
@@ -552,7 +672,9 @@ class _MissionLicenseListScreenState extends State<MissionLicenseListScreen> {
                 TextField(
                   controller: setupFeeController,
                   enabled: !isAutoCalc,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
                   decoration: InputDecoration(
                     labelText: 'One-time setup fee (RM)',
                     helperText: isAutoCalc
@@ -567,7 +689,8 @@ class _MissionLicenseListScreenState extends State<MissionLicenseListScreen> {
                   keyboardType: TextInputType.emailAddress,
                   decoration: const InputDecoration(
                     labelText: 'Billing contact email (optional)',
-                    helperText: 'Shown as a reminder when you generate an invoice for this mission',
+                    helperText:
+                        'Shown as a reminder when you generate an invoice for this mission',
                     border: OutlineInputBorder(),
                   ),
                 ),
@@ -592,7 +715,10 @@ class _MissionLicenseListScreenState extends State<MissionLicenseListScreen> {
                           // Moving the start date shifts the expiry by the
                           // same one-cycle term rather than leaving a stale
                           // expiry behind.
-                          expiresAt = _addCycleDuration(startDate, billingCycle);
+                          expiresAt = _addCycleDuration(
+                            startDate,
+                            billingCycle,
+                          );
                         }),
                       ),
                     ),
@@ -613,7 +739,9 @@ class _MissionLicenseListScreenState extends State<MissionLicenseListScreen> {
                   controller: notesController,
                   maxLines: 2,
                   decoration: const InputDecoration(
-                      labelText: 'Notes (optional)', border: OutlineInputBorder()),
+                    labelText: 'Notes (optional)',
+                    border: OutlineInputBorder(),
+                  ),
                 ),
                 const SizedBox(height: 24),
                 SizedBox(
@@ -629,10 +757,13 @@ class _MissionLicenseListScreenState extends State<MissionLicenseListScreen> {
                               status: status,
                               billingCycle: billingCycle,
                               churchCountAtBilling: churchCount,
-                              monthlyAmount: double.tryParse(amountController.text) ?? 0,
-                              setupFee: double.tryParse(setupFeeController.text) ?? 0,
+                              monthlyAmount:
+                                  double.tryParse(amountController.text) ?? 0,
+                              setupFee:
+                                  double.tryParse(setupFeeController.text) ?? 0,
                               setupFeePaid: setupFeePaid,
-                              billingEmail: billingEmailController.text.trim().isEmpty
+                              billingEmail:
+                                  billingEmailController.text.trim().isEmpty
                                   ? null
                                   : billingEmailController.text.trim(),
                               startDate: startDate,
@@ -669,7 +800,9 @@ class _MissionLicenseListScreenState extends State<MissionLicenseListScreen> {
                             width: 20,
                             child: CircularProgressIndicator(
                               strokeWidth: 2,
-                              valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                              valueColor: AlwaysStoppedAnimation<Color>(
+                                Colors.white,
+                              ),
                             ),
                           )
                         : const Text('SAVE LICENSE'),
@@ -695,7 +828,11 @@ class _MissionLicenseListScreenState extends State<MissionLicenseListScreen> {
     final nextMonth = start.month == 12 ? 1 : start.month + 1;
     final nextYear = start.month == 12 ? start.year + 1 : start.year;
     final lastDayOfNextMonth = DateTime(nextYear, nextMonth + 1, 0).day;
-    return DateTime(nextYear, nextMonth, start.day > lastDayOfNextMonth ? lastDayOfNextMonth : start.day);
+    return DateTime(
+      nextYear,
+      nextMonth,
+      start.day > lastDayOfNextMonth ? lastDayOfNextMonth : start.day,
+    );
   }
 
   Widget _datePickerField({
@@ -716,7 +853,10 @@ class _MissionLicenseListScreenState extends State<MissionLicenseListScreen> {
         if (picked != null) onChanged(picked);
       },
       child: InputDecorator(
-        decoration: InputDecoration(labelText: label, border: const OutlineInputBorder()),
+        decoration: InputDecoration(
+          labelText: label,
+          border: const OutlineInputBorder(),
+        ),
         child: Text(format.format(value)),
       ),
     );

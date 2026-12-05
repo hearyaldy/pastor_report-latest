@@ -10,14 +10,15 @@ class ResourceService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   final String _collectionName = 'resources';
 
-  /// Create a new resource
+  /// Create a new resource. createdAt/updatedAt are set server-side to
+  /// satisfy the Firestore rule requiring both to equal `request.time`.
   Future<void> createResource(Resource resource) async {
     try {
-      await _firestore
-          .collection(_collectionName)
-          .doc(resource.id)
-          .set(resource.toMap());
-      debugPrint('✅ Resource created: ${resource.name}');
+      final data = resource.toMap();
+      data['createdAt'] = FieldValue.serverTimestamp();
+      data['updatedAt'] = FieldValue.serverTimestamp();
+      await _firestore.collection(_collectionName).doc(resource.id).set(data);
+      debugPrint('✅ Resource created: ${resource.title}');
     } catch (e) {
       debugPrint('❌ Error creating resource: $e');
       throw Exception('Failed to create resource: $e');
@@ -48,7 +49,7 @@ class ResourceService {
       final querySnapshot = await _firestore
           .collection(_collectionName)
           .where('missionId', isEqualTo: missionId)
-          .orderBy('uploadedAt', descending: true)
+          .orderBy('createdAt', descending: true)
           .get();
 
       return querySnapshot.docs
@@ -70,7 +71,7 @@ class ResourceService {
           .collection(_collectionName)
           .where('missionId', isEqualTo: missionId)
           .where('category', isEqualTo: category.name)
-          .orderBy('uploadedAt', descending: true)
+          .orderBy('createdAt', descending: true)
           .get();
 
       return querySnapshot.docs
@@ -94,10 +95,10 @@ class ResourceService {
       // Filter by search query (case-insensitive)
       final lowerQuery = query.toLowerCase();
       return allResources.where((resource) {
-        final nameMatch = resource.name.toLowerCase().contains(lowerQuery);
+        final titleMatch = resource.title.toLowerCase().contains(lowerQuery);
         final descMatch = resource.description.toLowerCase().contains(lowerQuery);
         final tagMatch = resource.tags.any((tag) => tag.toLowerCase().contains(lowerQuery));
-        return nameMatch || descMatch || tagMatch;
+        return titleMatch || descMatch || tagMatch;
       }).toList();
     } catch (e) {
       debugPrint('❌ Error searching resources: $e');
@@ -105,18 +106,17 @@ class ResourceService {
     }
   }
 
-  /// Update a resource
+  /// Update a resource. createdAt is left out of the update payload so the
+  /// stored value is untouched, and updatedAt is set server-side — both
+  /// required by the Firestore rule for this collection.
   Future<void> updateResource(Resource resource) async {
     try {
-      final updatedResource = resource.copyWith(
-        updatedAt: DateTime.now(),
-      );
+      final data = resource.toMap();
+      data.remove('createdAt');
+      data['updatedAt'] = FieldValue.serverTimestamp();
 
-      await _firestore
-          .collection(_collectionName)
-          .doc(resource.id)
-          .update(updatedResource.toMap());
-      debugPrint('✅ Resource updated: ${resource.name}');
+      await _firestore.collection(_collectionName).doc(resource.id).update(data);
+      debugPrint('✅ Resource updated: ${resource.title}');
     } catch (e) {
       debugPrint('❌ Error updating resource: $e');
       throw Exception('Failed to update resource: $e');
@@ -142,7 +142,7 @@ class ResourceService {
     try {
       var query = _firestore
           .collection(_collectionName)
-          .orderBy('uploadedAt', descending: true);
+          .orderBy('createdAt', descending: true);
 
       if (limit != null) {
         query = query.limit(limit);
@@ -179,7 +179,7 @@ class ResourceService {
     return _firestore
         .collection(_collectionName)
         .where('missionId', isEqualTo: missionId)
-        .orderBy('uploadedAt', descending: true)
+        .orderBy('createdAt', descending: true)
         .snapshots()
         .map((snapshot) => snapshot.docs
             .map((doc) => Resource.fromSnapshot(doc))

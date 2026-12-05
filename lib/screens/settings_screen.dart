@@ -7,6 +7,9 @@ import 'package:pastor_report/providers/auth_provider.dart';
 import 'package:pastor_report/models/user_model.dart';
 import 'package:pastor_report/screens/comprehensive_onboarding_screen.dart';
 import 'package:pastor_report/utils/web_wrapper.dart';
+import 'package:pastor_report/widgets/navigation_page_design.dart';
+import 'package:pastor_report/widgets/line_theme_background.dart';
+import 'package:pastor_report/widgets/profile_design.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -21,361 +24,237 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('App Settings'),
-        backgroundColor: AppColors.primaryLight,
-        foregroundColor: Colors.white,
-      ),
-      body: WebWrapper(
-        child: SingleChildScrollView(
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-          // App Theme Card
-            Card(
-              elevation: 2,
-              margin: const EdgeInsets.only(bottom: 16.0),
-              child: Padding(
-                padding: const EdgeInsets.all(16.0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Display Settings',
-                      style: TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const Divider(),
-                    Consumer<ThemeProvider>(
-                      builder: (context, themeProvider, child) {
-                        return ListTile(
-                          leading: Icon(
-                            themeProvider.isDarkMode
-                                ? Icons.dark_mode
-                                : Icons.light_mode,
-                            color: themeProvider.primaryColor,
-                          ),
-                          title: const Text('Dark Mode'),
-                          subtitle:
-                              const Text('Toggle between light and dark theme'),
-                          trailing: Switch(
-                            value: themeProvider.isDarkMode,
-                            onChanged: (bool value) {
-                              themeProvider.toggleDarkMode(value);
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(value
-                                      ? 'Dark mode enabled'
-                                      : 'Light mode enabled'),
-                                  duration: const Duration(seconds: 1),
-                                ),
-                              );
-                            },
-                          ),
-                          contentPadding: EdgeInsets.zero,
-                        );
-                      },
-                    ),
-                  ],
-                ),
+    final authProvider = context.watch<AuthProvider>();
+    return NavigationPageSurface(
+      pattern: LineBackgroundPattern.standard,
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        body: WebWrapper(
+          maxWidth: 1080,
+          child: CustomScrollView(
+            slivers: [
+              NavigationPageHeader(
+                title: 'App Settings',
+                subtitle: 'Customize how PastorPro looks and works for you.',
+                icon: Icons.settings_outlined,
+                onBack: () => Navigator.pop(context),
               ),
-            ),
-            const SizedBox(height: 16),
-
-            // Font Settings Card
-            Card(
-              elevation: 2,
-              child: Padding(
-                padding: const EdgeInsets.all(16.0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Font Settings',
-                      style: TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const Divider(),
-                    ListTile(
-                      leading: Icon(Icons.format_size,
-                          color: AppColors.primaryLight),
-                      title: const Text('Font Size'),
-                      subtitle:
-                          const Text('Adjust text size throughout the app'),
-                      trailing: DropdownButton<String>(
-                        value: _fontSize,
-                        items: const [
-                          DropdownMenuItem(
-                              value: 'Small', child: Text('Small')),
-                          DropdownMenuItem(
-                              value: 'Normal', child: Text('Normal')),
-                          DropdownMenuItem(
-                              value: 'Large', child: Text('Large')),
-                        ],
-                        onChanged: (String? value) {
-                          setState(() {
-                            _fontSize = value ?? 'Normal';
-                          });
-                          // TODO: Implement font size change
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text('Font size: $value - Coming soon!'),
-                              duration: const Duration(seconds: 2),
-                            ),
-                          );
-                        },
-                      ),
-                      contentPadding: EdgeInsets.zero,
-                    ),
-                    const Divider(),
-                    ListTile(
-                      leading: Icon(Icons.font_download,
-                          color: AppColors.primaryLight),
-                      title: const Text('Font Family'),
-                      subtitle: const Text('Choose your preferred font style'),
-                      trailing: DropdownButton<String>(
-                        value: _fontFamily,
-                        items: const [
-                          DropdownMenuItem(
-                              value: 'Default', child: Text('Default')),
-                          DropdownMenuItem(
-                              value: 'Roboto', child: Text('Roboto')),
-                          DropdownMenuItem(
-                              value: 'OpenSans', child: Text('Open Sans')),
-                        ],
-                        onChanged: (String? value) {
-                          setState(() {
-                            _fontFamily = value ?? 'Default';
-                          });
-                          // TODO: Implement font family change
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text('Font: $value - Coming soon!'),
-                              duration: const Duration(seconds: 2),
-                            ),
-                          );
-                        },
-                      ),
-                      contentPadding: EdgeInsets.zero,
-                    ),
-                  ],
+              SliverPadding(
+                padding: EdgeInsets.fromLTRB(
+                  20,
+                  0,
+                  20,
+                  32 + MediaQuery.viewPaddingOf(context).bottom,
                 ),
-              ),
-            ),
-            const SizedBox(height: 16),
-
-            // Color Theme Card
-            Consumer<ThemeProvider>(
-              builder: (context, themeProvider, child) {
-                return Card(
-                  elevation: 2,
-                  child: Padding(
-                    padding: const EdgeInsets.all(16.0),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Color Theme',
-                          style: TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        const Divider(),
-                        ListTile(
-                          leading: Icon(Icons.palette,
-                              color: themeProvider.primaryColor),
-                          title: const Text('Primary Color'),
-                          subtitle:
-                              const Text('Customize the app\'s primary color'),
-                          trailing: Container(
-                            width: 40,
-                            height: 40,
-                            decoration: BoxDecoration(
-                              color: themeProvider.primaryColor,
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(
-                                  color: Colors.grey.shade300, width: 2),
-                            ),
-                          ),
-                          onTap: () {
-                            _showColorPicker(context, themeProvider);
-                          },
-                          contentPadding: EdgeInsets.zero,
-                        ),
-                      ],
-                    ),
+                sliver: SliverToBoxAdapter(
+                  child: ProfileColumns(
+                    primary: [
+                      _appearanceSection(),
+                      if (authProvider.user?.userRole case final userRole?)
+                        _organizationSection(userRole),
+                    ],
+                    secondary: [_aboutSection(), _legalSection()],
                   ),
-                );
-              },
-            ),
-            const SizedBox(height: 16),
-
-            // Profile & Organization Settings Card - Visible to all users based on role
-            Consumer<AuthProvider>(
-              builder: (context, authProvider, _) {
-                final userRole = authProvider.user?.userRole;
-                if (userRole == null) return const SizedBox.shrink();
-
-                String cardTitle;
-                String listTitle;
-                String subtitle;
-
-                switch (userRole) {
-                  case UserRole.superAdmin:
-                    cardTitle = 'Admin Settings';
-                    listTitle = 'Manage Organizational Hierarchy';
-                    subtitle = 'Manage regions, districts, and churches';
-                    break;
-                  case UserRole.admin:
-                  case UserRole.missionAdmin:
-                    cardTitle = 'Organization Management';
-                    listTitle = 'Manage Organization';
-                    subtitle =
-                        'Update regions, districts, and churches in your mission';
-                    break;
-                  case UserRole.districtPastor:
-                    cardTitle = 'District Management';
-                    listTitle = 'Manage District';
-                    subtitle =
-                        'Update churches and financial reports in your district';
-                    break;
-                  default:
-                    cardTitle = 'Profile Settings';
-                    listTitle = 'Update Profile';
-                    subtitle = 'Complete or update your profile information';
-                    break;
-                }
-
-                return Column(
-                  children: [
-                    Card(
-                      elevation: 2,
-                      margin: const EdgeInsets.only(bottom: 16.0),
-                      child: Padding(
-                        padding: const EdgeInsets.all(16.0),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              cardTitle,
-                              style: const TextStyle(
-                                fontSize: 20,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            const Divider(),
-                            ListTile(
-                              leading: Icon(Icons.admin_panel_settings,
-                                  color: AppColors.primaryLight),
-                              title: Text(listTitle),
-                              subtitle: Text(subtitle),
-                              trailing: const Icon(Icons.chevron_right),
-                              onTap: () {
-                                Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (context) =>
-                                        const ComprehensiveOnboardingScreen(),
-                                  ),
-                                );
-                              },
-                              contentPadding: EdgeInsets.zero,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                  ],
-                );
-              },
-            ),
-
-            // About Card
-            Card(
-              elevation: 2,
-              margin: const EdgeInsets.only(bottom: 16.0),
-              child: Padding(
-                padding: const EdgeInsets.all(16.0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'About',
-                      style: TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const Divider(),
-                    ListTile(
-                      leading: Icon(Icons.info_outline,
-                          color: AppColors.primaryLight),
-                      title: const Text('App Information'),
-                      subtitle: const Text('Learn about PastorPro'),
-                      trailing: const Icon(Icons.chevron_right),
-                      onTap: () {
-                        Navigator.pushNamed(context, AppConstants.routeAbout);
-                      },
-                      contentPadding: EdgeInsets.zero,
-                    ),
-                    ListTile(
-                      leading: Icon(Icons.new_releases,
-                          color: AppColors.primaryLight),
-                      title: const Text('App Version'),
-                      subtitle: const Text(AppConstants.appVersion),
-                      contentPadding: EdgeInsets.zero,
-                    ),
-                  ],
                 ),
               ),
-            ),
-
-            // Legal Card
-            Card(
-              elevation: 2,
-              margin: const EdgeInsets.only(bottom: 16.0),
-              child: Padding(
-                padding: const EdgeInsets.all(16.0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Legal',
-                      style: TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const Divider(),
-                    ListTile(
-                      leading: Icon(Icons.privacy_tip_outlined,
-                          color: AppColors.primaryLight),
-                      title: const Text('Privacy Policy'),
-                      subtitle: const Text('How we collect and use your data'),
-                      trailing: const Icon(Icons.chevron_right),
-                      onTap: () => _showPrivacyPolicy(context),
-                      contentPadding: EdgeInsets.zero,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
+            ],
+          ),
         ),
       ),
     );
   }
 
+  Widget _appearanceSection() {
+    return Consumer<ThemeProvider>(
+      builder: (context, themeProvider, _) {
+        return ProfileSection(
+          title: 'Appearance',
+          subtitle: 'Make the app feel like yours.',
+          children: [
+            ProfileDetail(
+              label: 'Display theme',
+              value: themeProvider.isDarkMode
+                  ? 'Dark appearance'
+                  : 'Light appearance',
+              icon: themeProvider.isDarkMode
+                  ? Icons.dark_mode_outlined
+                  : Icons.light_mode_outlined,
+              trailing: Switch(
+                value: themeProvider.isDarkMode,
+                onChanged: (bool value) {
+                  themeProvider.toggleDarkMode(value);
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        value ? 'Dark mode enabled' : 'Light mode enabled',
+                      ),
+                      duration: const Duration(seconds: 1),
+                    ),
+                  );
+                },
+              ),
+            ),
+            ProfileDetail(
+              label: 'Accent color',
+              value: 'Your signature palette',
+              icon: Icons.palette_outlined,
+              trailing: Container(
+                width: 28,
+                height: 28,
+                decoration: BoxDecoration(
+                  color: themeProvider.primaryColor,
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: Theme.of(
+                      context,
+                    ).colorScheme.onSurface.withAlpha(25),
+                    width: 3,
+                  ),
+                ),
+              ),
+              onTap: () => _showColorPicker(context, themeProvider),
+            ),
+            ProfileDetail(
+              label: 'Font size',
+              value: 'Adjust text size throughout the app',
+              icon: Icons.format_size_rounded,
+              trailing: DropdownButton<String>(
+                value: _fontSize,
+                underline: const SizedBox.shrink(),
+                items: const [
+                  DropdownMenuItem(value: 'Small', child: Text('Small')),
+                  DropdownMenuItem(value: 'Normal', child: Text('Normal')),
+                  DropdownMenuItem(value: 'Large', child: Text('Large')),
+                ],
+                onChanged: (String? value) {
+                  setState(() => _fontSize = value ?? 'Normal');
+                  // TODO: Implement font size change
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text('Font size: $value - Coming soon!'),
+                      duration: const Duration(seconds: 2),
+                    ),
+                  );
+                },
+              ),
+            ),
+            ProfileDetail(
+              label: 'Font family',
+              value: 'Choose your preferred font style',
+              icon: Icons.font_download_outlined,
+              trailing: DropdownButton<String>(
+                value: _fontFamily,
+                underline: const SizedBox.shrink(),
+                items: const [
+                  DropdownMenuItem(value: 'Default', child: Text('Default')),
+                  DropdownMenuItem(value: 'Roboto', child: Text('Roboto')),
+                  DropdownMenuItem(value: 'OpenSans', child: Text('Open Sans')),
+                ],
+                onChanged: (String? value) {
+                  setState(() => _fontFamily = value ?? 'Default');
+                  // TODO: Implement font family change
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text('Font: $value - Coming soon!'),
+                      duration: const Duration(seconds: 2),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _organizationSection(UserRole userRole) {
+    String cardTitle;
+    String listTitle;
+    String subtitle;
+
+    switch (userRole) {
+      case UserRole.superAdmin:
+        cardTitle = 'Admin settings';
+        listTitle = 'Manage organizational hierarchy';
+        subtitle = 'Manage regions, districts, and churches';
+        break;
+      case UserRole.admin:
+      case UserRole.missionAdmin:
+        cardTitle = 'Organization management';
+        listTitle = 'Manage organization';
+        subtitle = 'Update regions, districts, and churches in your mission';
+        break;
+      case UserRole.districtPastor:
+        cardTitle = 'District management';
+        listTitle = 'Manage district';
+        subtitle = 'Update churches and financial reports in your district';
+        break;
+      default:
+        cardTitle = 'Profile settings';
+        listTitle = 'Update profile';
+        subtitle = 'Complete or update your profile information';
+        break;
+    }
+
+    return ProfileSection(
+      title: cardTitle,
+      subtitle: 'Keep your ministry structure up to date.',
+      children: [
+        ProfileDetail(
+          label: listTitle,
+          value: subtitle,
+          icon: Icons.admin_panel_settings_outlined,
+          onTap: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (context) => const ComprehensiveOnboardingScreen(),
+              ),
+            );
+          },
+        ),
+      ],
+    );
+  }
+
+  Widget _aboutSection() {
+    return ProfileSection(
+      title: 'About',
+      subtitle: 'PastorPro at a glance.',
+      children: [
+        ProfileDetail(
+          label: 'App information',
+          value: 'Learn about PastorPro',
+          icon: Icons.info_outline_rounded,
+          onTap: () => Navigator.pushNamed(context, AppConstants.routeAbout),
+        ),
+        ProfileDetail(
+          label: 'App version',
+          value: AppConstants.appVersion,
+          icon: Icons.new_releases_outlined,
+        ),
+      ],
+    );
+  }
+
+  Widget _legalSection() {
+    return ProfileSection(
+      title: 'Legal',
+      subtitle: 'Your data, your rights.',
+      children: [
+        ProfileDetail(
+          label: 'Privacy policy',
+          value: 'How we collect and use your data',
+          icon: Icons.privacy_tip_outlined,
+          onTap: () => _showPrivacyPolicy(context),
+        ),
+      ],
+    );
+  }
+
   void _showPrivacyPolicy(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     showDialog(
       context: context,
       builder: (context) => Dialog(
@@ -386,25 +265,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
             Container(
               padding: const EdgeInsets.all(20),
               decoration: BoxDecoration(
-                color: AppColors.primaryLight,
-                borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
+                color: colors.primary,
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(16),
+                ),
               ),
               child: Row(
                 children: [
-                  const Icon(Icons.privacy_tip_outlined, color: Colors.white),
+                  Icon(Icons.privacy_tip_outlined, color: colors.onPrimary),
                   const SizedBox(width: 12),
-                  const Expanded(
+                  Expanded(
                     child: Text(
                       'Privacy Policy',
                       style: TextStyle(
-                        color: Colors.white,
+                        color: colors.onPrimary,
                         fontSize: 18,
                         fontWeight: FontWeight.bold,
                       ),
                     ),
                   ),
                   IconButton(
-                    icon: const Icon(Icons.close, color: Colors.white),
+                    icon: Icon(Icons.close, color: colors.onPrimary),
                     onPressed: () => Navigator.pop(context),
                   ),
                 ],
@@ -418,7 +299,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   children: [
                     const Text(
                       'Effective Date: January 1, 2025',
-                      style: TextStyle(fontStyle: FontStyle.italic, fontSize: 12),
+                      style: TextStyle(
+                        fontStyle: FontStyle.italic,
+                        fontSize: 12,
+                      ),
                     ),
                     const SizedBox(height: 16),
                     const _PolicySection(
@@ -490,8 +374,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 width: double.infinity,
                 child: ElevatedButton(
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primaryLight,
-                    foregroundColor: Colors.white,
+                    backgroundColor: colors.primary,
+                    foregroundColor: colors.onPrimary,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(8),
                     ),
@@ -541,7 +425,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   width: 40,
                   height: 4,
                   decoration: BoxDecoration(
-                    color: Colors.grey.shade300,
+                    color: Theme.of(context).brightness == Brightness.dark
+                        ? Colors.white24
+                        : Colors.grey.shade300,
                     borderRadius: BorderRadius.circular(2),
                   ),
                 ),
@@ -576,14 +462,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         color: color,
                         borderRadius: BorderRadius.circular(12),
                         border: Border.all(
-                          color:
-                              isSelected ? Colors.white : Colors.grey.shade300,
+                          color: isSelected
+                              ? (Theme.of(context).brightness == Brightness.dark
+                                    ? Colors.white
+                                    : Colors.black)
+                              : (Theme.of(context).brightness == Brightness.dark
+                                    ? Colors.white24
+                                    : Colors.grey.shade300),
                           width: isSelected ? 4 : 2,
                         ),
                         boxShadow: isSelected
                             ? [
                                 BoxShadow(
-                                  color: color.withOpacity(0.5),
+                                  color: color.withValues(alpha: 0.5),
                                   blurRadius: 8,
                                   spreadRadius: 2,
                                 ),
@@ -591,9 +482,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             : null,
                       ),
                       child: isSelected
-                          ? const Icon(
+                          ? Icon(
                               Icons.check,
-                              color: Colors.white,
+                              color: Theme.of(context).cardColor,
                               size: 32,
                             )
                           : null,

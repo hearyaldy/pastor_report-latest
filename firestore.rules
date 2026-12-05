@@ -582,12 +582,13 @@ service cloud.firestore {
     function isValidActivity(data) {
       return data.keys().hasAll(['userId', 'date', 'createdAt', 'updatedAt']) &&
         data.keys().hasOnly([
-          'id', 'userId', 'missionId', 'districtId', 'churchId', 'churchName',
+          'id', 'userId', 'userName', 'missionId', 'districtId', 'churchId', 'churchName',
           'activities', 'mileage', 'note', 'title', 'category', 'date', 'durationMinutes',
           'participants', 'location', 'notes', 'createdAt', 'updatedAt'
         ]) &&
         isValidId(data.userId) &&
-        validOptStr(data, 'id', 128) && validOptStr(data, 'missionId', 128) &&
+        validOptStr(data, 'id', 128) && validOptStr(data, 'userName', 160) &&
+        validOptStr(data, 'missionId', 128) &&
         validOptStr(data, 'districtId', 128) && validOptStr(data, 'churchId', 128) &&
         validOptStr(data, 'churchName', 160) &&
         (('activities' in data && data.activities is string && data.activities.size() >= 1 && data.activities.size() <= 10000) ||
@@ -886,8 +887,12 @@ service cloud.firestore {
     // Users (PII Isolation + Strict Anti-Self-Elevation)
     match /users/{userId} {
       allow read: if isUnionReaderFor(resource.data.get('missionId', resource.data.get('mission', '')));
-      allow get: if isValidId(userId) && isSignedIn() && (request.auth.uid == userId || canManageUser(existing()));
-      allow list: if isSignedIn() && (existing().get('uid', '') == request.auth.uid || canManageUser(existing()));
+      // Mission leadership (Ministerial Secretary, Officer, Director) can
+      // also read their own mission's user docs read-only — e.g. to resolve
+      // pastor names behind activity reports — without gaining canManageUser's
+      // edit/approve powers.
+      allow get: if isValidId(userId) && isSignedIn() && (request.auth.uid == userId || canManageUser(existing()) || isMissionLeadershipFor(userMission(existing())));
+      allow list: if isSignedIn() && (existing().get('uid', '') == request.auth.uid || canManageUser(existing()) || isMissionLeadershipFor(userMission(existing())));
       allow create: if isValidId(userId) && isVerified() &&
         isValidUser(incoming()) &&
         incoming().keys().hasAll(['uid', 'level', 'isActive', 'createdAt', 'updatedAt']) &&
@@ -1408,8 +1413,14 @@ service cloud.firestore {
     // Pastoral Activities
     match /activities/{activityId} {
       allow read: if isUnionReaderFor(resource.data.get('missionId', resource.data.get('mission', '')));
-      allow get: if !isUnionObserver() && isValidId(activityId) && isActiveUser() && (existing().userId == request.auth.uid || isAdmin());
-      allow list: if !isUnionObserver() && isActiveUser() && (existing().userId == request.auth.uid || isAdmin());
+      allow get: if !isUnionObserver() && isValidId(activityId) && isActiveUser() && (
+        existing().userId == request.auth.uid || isAdmin() ||
+        isMissionLeadershipFor(existing().get('missionId', ''))
+      );
+      allow list: if !isUnionObserver() && isActiveUser() && (
+        existing().userId == request.auth.uid || isAdmin() ||
+        isMissionLeadershipFor(existing().get('missionId', ''))
+      );
       allow create: if isValidId(activityId) && isActiveWriter() &&
         isValidActivity(incoming()) &&
         incoming().userId == request.auth.uid &&
@@ -1506,9 +1517,11 @@ service cloud.firestore {
 
     // Mission-Wide Global Events
     match /global_events/{eventId} {
-      allow read: if isUnionReaderFor(existing().get('missionId', ''));
-      allow get: if !isUnionObserver() && isValidId(eventId) && isActiveUser() && (isAdmin() || existing().missionId == callerMissionId() || isUnionReaderFor(existing().missionId));
-      allow list: if !isUnionObserver() && isActiveUser() && (isAdmin() || existing().missionId == callerMissionId() || isUnionReaderFor(existing().missionId));
+      // Visibility is intentionally app-wide — every active, non-union-
+      // observer user sees every mission's events; only create/update/
+      // delete stay mission-scoped (or admin-only for delete).
+      allow get: if !isUnionObserver() && isValidId(eventId) && isActiveUser();
+      allow list: if !isUnionObserver() && isActiveUser();
       allow create: if isValidId(eventId) && isValidGlobalEvent(incoming()) &&
         isEditorInMission(incoming().missionId) &&
         incoming().createdBy == request.auth.uid &&

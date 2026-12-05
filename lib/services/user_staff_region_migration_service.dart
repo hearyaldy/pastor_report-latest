@@ -116,6 +116,7 @@ class UserStaffRegionMigrationService {
           // Update the user with correct region ID
           await _firestore.collection('users').doc(userDoc.id).update({
             'region': correctRegionId,
+            'updatedAt': FieldValue.serverTimestamp(),
           });
 
           debugPrint('  ✓ User ${data['email']}: "$currentRegion" → "${regions[correctRegionId]!['name']}"');

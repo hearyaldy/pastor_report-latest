@@ -1,3 +1,5 @@
+import 'package:pastor_report/widgets/navigation_page_design.dart';
+import 'package:pastor_report/widgets/statistic_card.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
@@ -67,8 +69,9 @@ class _AllBorangBReportsScreenState extends State<AllBorangBReportsScreen> {
       }
 
       // Filter to only show SUBMITTED reports (drafts should not be visible)
-      final submittedReports =
-          reports.where((r) => r.status == ReportStatus.submitted).toList();
+      final submittedReports = reports
+          .where((r) => r.status == ReportStatus.submitted)
+          .toList();
 
       final filteredByMission = submittedReports;
 
@@ -82,12 +85,14 @@ class _AllBorangBReportsScreenState extends State<AllBorangBReportsScreen> {
       for (final districtId in districtIds) {
         if (!_districtNames.containsKey(districtId)) {
           try {
-            final district =
-                await DistrictService.instance.getDistrictById(districtId);
+            final district = await DistrictService.instance.getDistrictById(
+              districtId,
+            );
             if (district != null) {
               _districtNames[districtId] = district.name;
               debugPrint(
-                  '✅ Loaded district: ${district.name} (ID: $districtId)');
+                '✅ Loaded district: ${district.name} (ID: $districtId)',
+              );
             } else {
               // Try to get the district name using the resolve function which tries multiple approaches
               // This is a temporary fix - we'll try to resolve it when displaying
@@ -133,8 +138,9 @@ class _AllBorangBReportsScreenState extends State<AllBorangBReportsScreen> {
         final districtName = report.districtId != null
             ? (_districtNames[report.districtId] ?? '').toLowerCase()
             : '';
-        final monthStr =
-            DateFormat('MMMM yyyy').format(report.month).toLowerCase();
+        final monthStr = DateFormat(
+          'MMMM yyyy',
+        ).format(report.month).toLowerCase();
 
         return nameLower.contains(searchLower) ||
             districtName.contains(searchLower) ||
@@ -144,14 +150,16 @@ class _AllBorangBReportsScreenState extends State<AllBorangBReportsScreen> {
 
     // Apply mission filter
     if (_selectedMission != 'All') {
-      filtered =
-          filtered.where((r) => r.missionId == _selectedMission).toList();
+      filtered = filtered
+          .where((r) => r.missionId == _selectedMission)
+          .toList();
     }
 
     // Apply district filter
     if (_selectedDistrict != 'All') {
-      filtered =
-          filtered.where((r) => r.districtId == _selectedDistrict).toList();
+      filtered = filtered
+          .where((r) => r.districtId == _selectedDistrict)
+          .toList();
     }
 
     // Apply sorting
@@ -271,10 +279,9 @@ class _AllBorangBReportsScreenState extends State<AllBorangBReportsScreen> {
                     'Submitted reports only • Drafts are private',
                     style: TextStyle(
                       fontSize: 14,
-                      color: Theme.of(context)
-                          .colorScheme
-                          .onPrimary
-                          .withValues(alpha: 0.9),
+                      color: Theme.of(
+                        context,
+                      ).colorScheme.onPrimary.withValues(alpha: 0.9),
                     ),
                   ),
                 ],
@@ -289,58 +296,56 @@ class _AllBorangBReportsScreenState extends State<AllBorangBReportsScreen> {
 
   Widget _buildInfographics() {
     // Calculate statistics
-    final totalBaptisms =
-        _filteredReports.fold<int>(0, (sum, r) => sum + r.baptisms);
+    final totalBaptisms = _filteredReports.fold<int>(
+      0,
+      (sum, r) => sum + r.baptisms,
+    );
     final totalMembers = _filteredReports.isNotEmpty
         ? _filteredReports
-            .map((r) => r.membersEnd)
-            .reduce((a, b) => a > b ? a : b)
+              .map((r) => r.membersEnd)
+              .reduce((a, b) => a > b ? a : b)
         : 0;
-    final totalFinancial =
-        _filteredReports.fold<double>(0, (sum, r) => sum + r.totalFinancial);
+    final totalFinancial = _filteredReports.fold<double>(
+      0,
+      (sum, r) => sum + r.totalFinancial,
+    );
 
     return Column(
       children: [
-        Row(
+        ResponsiveCardGrid(
+          minCardWidth: 130,
+          maxColumns: 2,
           children: [
-            Expanded(
-              child: _buildStatCard(
-                'Total Reports',
-                '${_filteredReports.length}',
-                Icons.description,
-                context.colors.primary,
-              ),
+            _buildStatCard(
+              'Total Reports',
+              '${_filteredReports.length}',
+              Icons.description,
+              context.colors.primary,
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: _buildStatCard(
-                'Baptisms',
-                '$totalBaptisms',
-                Icons.water_drop,
-                Colors.cyan,
-              ),
+            _buildStatCard(
+              'Baptisms',
+              '$totalBaptisms',
+              Icons.water_drop,
+              Colors.cyan,
             ),
           ],
         ),
         const SizedBox(height: 12),
-        Row(
+        ResponsiveCardGrid(
+          minCardWidth: 130,
+          maxColumns: 2,
           children: [
-            Expanded(
-              child: _buildStatCard(
-                'Members',
-                '$totalMembers',
-                Icons.people,
-                Colors.blue,
-              ),
+            _buildStatCard(
+              'Members',
+              '$totalMembers',
+              Icons.people,
+              Colors.blue,
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: _buildStatCard(
-                'Financial',
-                'RM ${totalFinancial.toStringAsFixed(0)}',
-                Icons.attach_money,
-                Colors.teal,
-              ),
+            _buildStatCard(
+              'Financial',
+              'RM ${totalFinancial.toStringAsFixed(0)}',
+              Icons.attach_money,
+              Colors.teal,
             ),
           ],
         ),
@@ -349,63 +354,42 @@ class _AllBorangBReportsScreenState extends State<AllBorangBReportsScreen> {
   }
 
   Widget _buildStatCard(
-      String label, String value, IconData icon, Color color) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: context.colors.surface,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: context.colors.withAlpha(color, 0.3),
-          width: 1.5,
-        ),
-      ),
-      child: Column(
-        children: [
-          Icon(icon, color: color, size: 32),
-          const SizedBox(height: 8),
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.bold,
-              color: color,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 12,
-              color: context.colors.textSecondary,
-            ),
-            textAlign: TextAlign.center,
-          ),
-        ],
-      ),
-    );
-  }
+    String label,
+    String value,
+    IconData icon,
+    Color color,
+  ) => StatisticCard(
+    label: label,
+    value: value,
+    icon: icon,
+    accent: color,
+    valueFontSize: 32,
+  );
 
   Widget _buildActiveFiltersChips() {
     final activeFilters = <Widget>[];
 
     if (_searchQuery.isNotEmpty) {
-      activeFilters.add(_buildFilterChip('Search: $_searchQuery', () {
-        setState(() {
-          _searchQuery = '';
-          _searchController.clear();
-          _applyFiltersAndSort();
-        });
-      }));
+      activeFilters.add(
+        _buildFilterChip('Search: $_searchQuery', () {
+          setState(() {
+            _searchQuery = '';
+            _searchController.clear();
+            _applyFiltersAndSort();
+          });
+        }),
+      );
     }
 
     if (_sortBy != 'Month (Newest)') {
-      activeFilters.add(_buildFilterChip('Sort: $_sortBy', () {
-        setState(() {
-          _sortBy = 'Month (Newest)';
-          _applyFiltersAndSort();
-        });
-      }));
+      activeFilters.add(
+        _buildFilterChip('Sort: $_sortBy', () {
+          setState(() {
+            _sortBy = 'Month (Newest)';
+            _applyFiltersAndSort();
+          });
+        }),
+      );
     }
 
     if (_selectedMission != 'All') {
@@ -413,23 +397,27 @@ class _AllBorangBReportsScreenState extends State<AllBorangBReportsScreen> {
         (m) => m['id'] == _selectedMission,
         orElse: () => {'name': _selectedMission},
       )['name'];
-      activeFilters.add(_buildFilterChip('Mission: $missionName', () {
-        setState(() {
-          _selectedMission = 'All';
-          _applyFiltersAndSort();
-        });
-      }));
+      activeFilters.add(
+        _buildFilterChip('Mission: $missionName', () {
+          setState(() {
+            _selectedMission = 'All';
+            _applyFiltersAndSort();
+          });
+        }),
+      );
     }
 
     if (_selectedDistrict != 'All') {
       final districtName =
           _districtNames[_selectedDistrict] ?? _selectedDistrict;
-      activeFilters.add(_buildFilterChip('District: $districtName', () {
-        setState(() {
-          _selectedDistrict = 'All';
-          _applyFiltersAndSort();
-        });
-      }));
+      activeFilters.add(
+        _buildFilterChip('District: $districtName', () {
+          setState(() {
+            _selectedDistrict = 'All';
+            _applyFiltersAndSort();
+          });
+        }),
+      );
     }
 
     if (activeFilters.isEmpty) {
@@ -441,8 +429,11 @@ class _AllBorangBReportsScreenState extends State<AllBorangBReportsScreen> {
       children: [
         Row(
           children: [
-            Icon(Icons.filter_list,
-                size: 16, color: context.colors.textSecondary),
+            Icon(
+              Icons.filter_list,
+              size: 16,
+              color: context.colors.textSecondary,
+            ),
             const SizedBox(width: 6),
             Text(
               'Active Filters',
@@ -472,11 +463,7 @@ class _AllBorangBReportsScreenState extends State<AllBorangBReportsScreen> {
           ],
         ),
         const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: activeFilters,
-        ),
+        Wrap(spacing: 8, runSpacing: 8, children: activeFilters),
       ],
     );
   }
@@ -484,17 +471,22 @@ class _AllBorangBReportsScreenState extends State<AllBorangBReportsScreen> {
   Widget _buildFilterChip(String label, VoidCallback onDelete) {
     return Chip(
       label: Text(label, style: const TextStyle(fontSize: 12)),
-      deleteIcon:
-          Icon(Icons.close, size: 16, color: context.colors.textSecondary),
+      deleteIcon: Icon(
+        Icons.close,
+        size: 16,
+        color: context.colors.textSecondary,
+      ),
       onDeleted: onDelete,
       backgroundColor: context.colors.withAlpha(context.colors.primary, 0.1),
       side: BorderSide(
-          color: context.colors.withAlpha(context.colors.primary, 0.3)),
+        color: context.colors.withAlpha(context.colors.primary, 0.3),
+      ),
     );
   }
 
   Widget _buildFilterFAB() {
-    final hasActiveFilters = _searchQuery.isNotEmpty ||
+    final hasActiveFilters =
+        _searchQuery.isNotEmpty ||
         _sortBy != 'Month (Newest)' ||
         _selectedMission != 'All' ||
         _selectedDistrict != 'All';
@@ -558,8 +550,11 @@ class _AllBorangBReportsScreenState extends State<AllBorangBReportsScreen> {
               // Title
               Row(
                 children: [
-                  Icon(Icons.filter_list,
-                      color: context.colors.primary, size: 28),
+                  Icon(
+                    Icons.filter_list,
+                    color: context.colors.primary,
+                    size: 28,
+                  ),
                   const SizedBox(width: 12),
                   Text(
                     'Filter Reports',
@@ -722,21 +717,29 @@ class _AllBorangBReportsScreenState extends State<AllBorangBReportsScreen> {
                   filled: true,
                   fillColor: context.colors.background,
                   prefixIcon: const Icon(Icons.sort_by_alpha),
-                  contentPadding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
                 ),
                 isExpanded: true,
                 items: const [
                   DropdownMenuItem(
-                      value: 'Month (Newest)',
-                      child: Text('Month (Newest First)')),
+                    value: 'Month (Newest)',
+                    child: Text('Month (Newest First)'),
+                  ),
                   DropdownMenuItem(
-                      value: 'Month (Oldest)',
-                      child: Text('Month (Oldest First)')),
+                    value: 'Month (Oldest)',
+                    child: Text('Month (Oldest First)'),
+                  ),
                   DropdownMenuItem(
-                      value: 'Name (A-Z)', child: Text('Name (A-Z)')),
+                    value: 'Name (A-Z)',
+                    child: Text('Name (A-Z)'),
+                  ),
                   DropdownMenuItem(
-                      value: 'Name (Z-A)', child: Text('Name (Z-A)')),
+                    value: 'Name (Z-A)',
+                    child: Text('Name (Z-A)'),
+                  ),
                   DropdownMenuItem(value: 'District', child: Text('District')),
                 ],
                 onChanged: (value) {
@@ -758,8 +761,8 @@ class _AllBorangBReportsScreenState extends State<AllBorangBReportsScreen> {
     final userMission = authProvider.user?.mission;
     final isMissionLevelStaff =
         (authProvider.user?.isMinisterialSecretary ?? false) ||
-            (authProvider.user?.isOfficer ?? false) ||
-            (authProvider.user?.isDirector ?? false);
+        (authProvider.user?.isOfficer ?? false) ||
+        (authProvider.user?.isDirector ?? false);
 
     // If user is mission-level staff (ministerial secretary, officer, or director), show read-only mission info
     if (isMissionLevelStaff && userMission != null) {
@@ -890,17 +893,23 @@ class _AllBorangBReportsScreenState extends State<AllBorangBReportsScreen> {
                   filled: true,
                   fillColor: context.colors.background,
                   prefixIcon: const Icon(Icons.location_city),
-                  contentPadding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
                 ),
                 isExpanded: true,
                 items: [
                   const DropdownMenuItem(
-                      value: 'All', child: Text('All Missions')),
-                  ...AppConstants.missions.map((m) => DropdownMenuItem(
-                        value: m['id'],
-                        child: Text(m['name']!),
-                      )),
+                    value: 'All',
+                    child: Text('All Missions'),
+                  ),
+                  ...AppConstants.missions.map(
+                    (m) => DropdownMenuItem(
+                      value: m['id'],
+                      child: Text(m['name']!),
+                    ),
+                  ),
                 ],
                 onChanged: (value) {
                   setState(() {
@@ -969,7 +978,7 @@ class _AllBorangBReportsScreenState extends State<AllBorangBReportsScreen> {
                     _selectedDistrict == 'All'
                         ? 'All Districts'
                         : availableDistricts[_selectedDistrict] ??
-                            _selectedDistrict,
+                              _selectedDistrict,
                     style: TextStyle(
                       fontSize: 11,
                       color: context.colors.textSecondary,
@@ -1003,17 +1012,20 @@ class _AllBorangBReportsScreenState extends State<AllBorangBReportsScreen> {
                   filled: true,
                   fillColor: context.colors.background,
                   prefixIcon: const Icon(Icons.location_on),
-                  contentPadding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
                 ),
                 isExpanded: true,
                 items: [
                   const DropdownMenuItem(
-                      value: 'All', child: Text('All Districts')),
-                  ...availableDistricts.entries.map((e) => DropdownMenuItem(
-                        value: e.key,
-                        child: Text(e.value),
-                      )),
+                    value: 'All',
+                    child: Text('All Districts'),
+                  ),
+                  ...availableDistricts.entries.map(
+                    (e) => DropdownMenuItem(value: e.key, child: Text(e.value)),
+                  ),
                 ],
                 onChanged: (value) {
                   setState(() {
@@ -1056,7 +1068,9 @@ class _AllBorangBReportsScreenState extends State<AllBorangBReportsScreen> {
               Text(
                 'Try adjusting your filters',
                 style: TextStyle(
-                    fontSize: 14, color: context.colors.textSecondary),
+                  fontSize: 14,
+                  color: context.colors.textSecondary,
+                ),
               ),
             ],
           ),
@@ -1081,25 +1095,24 @@ class _AllBorangBReportsScreenState extends State<AllBorangBReportsScreen> {
     final statusColor = report.status == ReportStatus.submitted
         ? Theme.of(context).colorScheme.primary
         : Colors.orange;
-    final statusText =
-        report.status == ReportStatus.submitted ? 'Submitted' : 'Draft';
+    final statusText = report.status == ReportStatus.submitted
+        ? 'Submitted'
+        : 'Draft';
     final districtName = report.districtId != null
         ? (_districtNames[report.districtId] ?? 'Unknown District')
         : 'No District';
     final missionName = report.missionId != null
         ? (AppConstants.missions.firstWhere(
-              (m) => m['id'] == report.missionId,
-              orElse: () => {'name': 'Unknown'},
-            )['name'] ??
-            'Unknown')
+                (m) => m['id'] == report.missionId,
+                orElse: () => {'name': 'Unknown'},
+              )['name'] ??
+              'Unknown')
         : 'No Mission';
 
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
       elevation: 2,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-      ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       child: Column(
         children: [
           // Compact header (always visible)
@@ -1158,8 +1171,11 @@ class _AllBorangBReportsScreenState extends State<AllBorangBReportsScreen> {
                         const SizedBox(height: 2),
                         Row(
                           children: [
-                            Icon(Icons.calendar_month,
-                                size: 12, color: context.colors.textSecondary),
+                            Icon(
+                              Icons.calendar_month,
+                              size: 12,
+                              color: context.colors.textSecondary,
+                            ),
                             const SizedBox(width: 4),
                             Text(
                               monthStr,
@@ -1233,8 +1249,9 @@ class _AllBorangBReportsScreenState extends State<AllBorangBReportsScreen> {
                     _buildInfoRow(
                       Icons.access_time,
                       'Submitted',
-                      DateFormat('MMM dd, yyyy • h:mm a')
-                          .format(report.submittedAt!),
+                      DateFormat(
+                        'MMM dd, yyyy • h:mm a',
+                      ).format(report.submittedAt!),
                       context.colors.primary,
                     ),
                     const SizedBox(height: 12),
@@ -1243,8 +1260,10 @@ class _AllBorangBReportsScreenState extends State<AllBorangBReportsScreen> {
                   Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: context.colors
-                          .withAlpha(context.colors.primary, 0.05),
+                      color: context.colors.withAlpha(
+                        context.colors.primary,
+                        0.05,
+                      ),
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: Column(
@@ -1259,31 +1278,27 @@ class _AllBorangBReportsScreenState extends State<AllBorangBReportsScreen> {
                           ),
                         ),
                         const SizedBox(height: 8),
-                        Row(
+                        ResponsiveCardGrid(
+                          minCardWidth: 130,
+                          maxColumns: 3,
                           children: [
-                            Expanded(
-                              child: _buildStatItem(
-                                Icons.water_drop,
-                                'Baptisms',
-                                report.baptisms.toString(),
-                                Colors.cyan,
-                              ),
+                            _buildStatItem(
+                              Icons.water_drop,
+                              'Baptisms',
+                              report.baptisms.toString(),
+                              Colors.cyan,
                             ),
-                            Expanded(
-                              child: _buildStatItem(
-                                Icons.people,
-                                'Members',
-                                report.membersEnd.toString(),
-                                Colors.blue,
-                              ),
+                            _buildStatItem(
+                              Icons.people,
+                              'Members',
+                              report.membersEnd.toString(),
+                              Colors.blue,
                             ),
-                            Expanded(
-                              child: _buildStatItem(
-                                Icons.home,
-                                'Visits',
-                                report.totalVisitations.toString(),
-                                Colors.purple,
-                              ),
+                            _buildStatItem(
+                              Icons.home,
+                              'Visits',
+                              report.totalVisitations.toString(),
+                              Colors.purple,
                             ),
                           ],
                         ),
@@ -1378,28 +1393,16 @@ class _AllBorangBReportsScreenState extends State<AllBorangBReportsScreen> {
   }
 
   Widget _buildStatItem(
-      IconData icon, String label, String value, Color color) {
-    return Column(
-      children: [
-        Icon(icon, size: 20, color: color),
-        const SizedBox(height: 4),
-        Text(
-          value,
-          style: TextStyle(
-            fontSize: 16,
-            fontWeight: FontWeight.bold,
-            color: color,
-          ),
-        ),
-        Text(
-          label,
-          style: TextStyle(
-            fontSize: 10,
-            color: context.colors.textSecondary,
-          ),
-          textAlign: TextAlign.center,
-        ),
-      ],
-    );
-  }
+    IconData icon,
+    String label,
+    String value,
+    Color color,
+  ) => StatisticCard(
+    label: label,
+    value: value,
+    icon: icon,
+    accent: color,
+    valueFontSize: 18,
+    compact: true,
+  );
 }

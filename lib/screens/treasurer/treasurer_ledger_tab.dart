@@ -4,7 +4,8 @@ import 'package:pastor_report/models/church_model.dart';
 import 'package:pastor_report/providers/auth_provider.dart';
 import 'package:pastor_report/screens/treasurer/ledger_history_screen.dart';
 import 'package:pastor_report/services/church_service.dart';
-import 'package:pastor_report/utils/app_colors.dart';
+import 'package:pastor_report/widgets/navigation_page_design.dart';
+import 'package:pastor_report/widgets/line_theme_background.dart';
 
 /// Bottom-nav "Ledger" tab for church treasurers — loads the treasurer's
 /// assigned church, then embeds [LedgerHistoryScreen] directly (it already
@@ -39,7 +40,8 @@ class _TreasurerLedgerTabState extends State<TreasurerLedgerTab> {
       if (user?.churchId == null || user!.churchId!.isEmpty) {
         setState(() {
           _loading = false;
-          _error = 'No church assigned to your account. Please contact your administrator.';
+          _error =
+              'No church assigned to your account. Please contact your administrator.';
         });
         return;
       }
@@ -48,7 +50,9 @@ class _TreasurerLedgerTabState extends State<TreasurerLedgerTab> {
       setState(() {
         _church = church;
         _loading = false;
-        _error = church == null ? 'Church not found. Please contact your administrator.' : null;
+        _error = church == null
+            ? 'Church not found. Please contact your administrator.'
+            : null;
       });
     } catch (e) {
       if (!mounted) return;
@@ -62,22 +66,24 @@ class _TreasurerLedgerTabState extends State<TreasurerLedgerTab> {
   @override
   Widget build(BuildContext context) {
     if (_loading) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      return const NavigationPageSurface(
+        pattern: LineBackgroundPattern.ledger,
+        child: Scaffold(body: Center(child: CircularProgressIndicator())),
+      );
     }
     if (_error != null || _church == null) {
-      return Scaffold(
-        appBar: AppBar(
-          backgroundColor: AppColors.primaryLight,
-          foregroundColor: Colors.white,
-          title: const Text('Ledger'),
-        ),
-        body: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Text(
-              _error ?? 'Unable to load church.',
-              textAlign: TextAlign.center,
-              style: const TextStyle(color: Colors.grey),
+      return NavigationPageSurface(
+        pattern: LineBackgroundPattern.ledger,
+        child: Scaffold(
+          appBar: AppBar(title: const Text('Ledger')),
+          body: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Text(
+                _error ?? 'Unable to load church.',
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: Colors.grey),
+              ),
             ),
           ),
         ),

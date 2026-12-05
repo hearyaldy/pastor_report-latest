@@ -1,3 +1,6 @@
+import 'package:pastor_report/widgets/statistic_card.dart';
+import 'package:pastor_report/widgets/navigation_page_design.dart';
+import 'package:pastor_report/widgets/line_theme_background.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
@@ -28,8 +31,11 @@ class _TreasurerDashboardState extends State<TreasurerDashboard>
 
   Church? _userChurch;
   List<FinancialReport> _reports = [];
-  DateTime _selectedMonth =
-      DateTime(DateTime.now().year, DateTime.now().month, 1);
+  DateTime _selectedMonth = DateTime(
+    DateTime.now().year,
+    DateTime.now().month,
+    1,
+  );
   bool _isLoading = true;
 
   // Floating Action Menu variables
@@ -91,7 +97,8 @@ class _TreasurerDashboardState extends State<TreasurerDashboard>
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
               content: Text(
-                  'No church assigned to your account. Please contact your administrator.'),
+                'No church assigned to your account. Please contact your administrator.',
+              ),
               backgroundColor: Colors.orange,
             ),
           );
@@ -110,8 +117,9 @@ class _TreasurerDashboardState extends State<TreasurerDashboard>
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
-              content:
-                  Text('Church not found. Please contact your administrator.'),
+              content: Text(
+                'Church not found. Please contact your administrator.',
+              ),
               backgroundColor: Colors.red,
             ),
           );
@@ -121,8 +129,10 @@ class _TreasurerDashboardState extends State<TreasurerDashboard>
 
       _userChurch = church;
 
-      debugPrint('🔍 DASHBOARD DEBUG churchId=${church.id} districtId=${church.districtId} '
-          'selectedMonth=${_selectedMonth.toIso8601String()}');
+      debugPrint(
+        '🔍 DASHBOARD DEBUG churchId=${church.id} districtId=${church.districtId} '
+        'selectedMonth=${_selectedMonth.toIso8601String()}',
+      );
 
       // Load financial reports for this church
       final reports = await _reportService.getReportsByChurch(
@@ -130,8 +140,10 @@ class _TreasurerDashboardState extends State<TreasurerDashboard>
         districtId: _userChurch!.districtId,
       );
 
-      debugPrint('🔍 DASHBOARD DEBUG fetched ${reports.length} report(s): '
-          '${reports.map((r) => '[${r.id} month=${r.month.toIso8601String()} status=${r.status} tithe=${r.tithe} offerings=${r.offerings}]').join(', ')}');
+      debugPrint(
+        '🔍 DASHBOARD DEBUG fetched ${reports.length} report(s): '
+        '${reports.map((r) => '[${r.id} month=${r.month.toIso8601String()} status=${r.status} tithe=${r.tithe} offerings=${r.offerings}]').join(', ')}',
+      );
 
       setState(() {
         _reports = reports;
@@ -140,9 +152,9 @@ class _TreasurerDashboardState extends State<TreasurerDashboard>
     } catch (e) {
       debugPrint('❌ DASHBOARD DEBUG failed to load: $e');
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error loading data: $e')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Error loading data: $e')));
         setState(() => _isLoading = false);
       }
     }
@@ -150,8 +162,11 @@ class _TreasurerDashboardState extends State<TreasurerDashboard>
 
   void _changeMonth(int delta) {
     setState(() {
-      _selectedMonth =
-          DateTime(_selectedMonth.year, _selectedMonth.month + delta, 1);
+      _selectedMonth = DateTime(
+        _selectedMonth.year,
+        _selectedMonth.month + delta,
+        1,
+      );
     });
     _loadData();
   }
@@ -253,12 +268,15 @@ class _TreasurerDashboardState extends State<TreasurerDashboard>
             if (currentMonthReport != null) ...[
               Text('Status: ${currentMonthReport!.status.toUpperCase()}'),
               Text(
-                  'Total: RM ${currentMonthReport!.totalFinancial.toStringAsFixed(2)}'),
+                'Total: RM ${currentMonthReport!.totalFinancial.toStringAsFixed(2)}',
+              ),
               Text('Tithe: RM ${currentMonthReport!.tithe.toStringAsFixed(2)}'),
               Text(
-                  'Offerings: RM ${currentMonthReport!.offerings.toStringAsFixed(2)}'),
+                'Offerings: RM ${currentMonthReport!.offerings.toStringAsFixed(2)}',
+              ),
               Text(
-                  'Special: RM ${currentMonthReport!.specialOfferings.toStringAsFixed(2)}'),
+                'Special: RM ${currentMonthReport!.specialOfferings.toStringAsFixed(2)}',
+              ),
             ] else ...[
               const Text('Status: No report submitted'),
               const Text('Total: RM 0.00'),
@@ -299,121 +317,55 @@ class _TreasurerDashboardState extends State<TreasurerDashboard>
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      body: WebWrapper(child: Stack(
-        children: [
-          RefreshIndicator(
-            onRefresh: _loadData,
-            child: CustomScrollView(
-              slivers: [
-                _buildAppBar(),
-                _buildMonthSelector(),
-                _buildFinancialSummary(),
-                _buildReportsList(),
-                const SliverToBoxAdapter(child: SizedBox(height: 100)),
-              ],
-            ),
-          ),
-          // Invisible barrier to close menu when tapped outside
-          if (_isMenuOpen)
-            GestureDetector(
-              onTap: _closeMenu,
-              child: Container(
-                color: Colors.transparent,
+    return NavigationPageSurface(
+      pattern: LineBackgroundPattern.ledger,
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        body: WebWrapper(
+          maxWidth: 1100,
+          child: Stack(
+            children: [
+              RefreshIndicator(
+                onRefresh: _loadData,
+                child: CustomScrollView(
+                  slivers: [
+                    _buildAppBar(),
+                    _buildMonthSelector(),
+                    _buildFinancialSummary(),
+                    _buildReportsList(),
+                    const SliverToBoxAdapter(child: SizedBox(height: 100)),
+                  ],
+                ),
               ),
-            ),
-        ],
-      )),
-      floatingActionButton: _buildFloatingActionMenu(),
+              // Invisible barrier to close menu when tapped outside
+              if (_isMenuOpen)
+                GestureDetector(
+                  onTap: _closeMenu,
+                  child: Container(color: Colors.transparent),
+                ),
+            ],
+          ),
+        ),
+        floatingActionButton: navigationActionInset(
+          context,
+          _buildFloatingActionMenu(),
+        ),
+      ),
     );
   }
 
   Widget _buildAppBar() {
-    return SliverAppBar(
-      expandedHeight: 184, // Increased to fit the license status line under the church name
-      pinned: true,
-      elevation: 0,
-      backgroundColor: AppColors.primaryLight,
-      foregroundColor: Colors.white,
-      flexibleSpace: FlexibleSpaceBar(
-        background: Container(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [
-                AppColors.primaryLight,
-                AppColors.primaryLight.withValues(alpha: 0.9),
-                AppColors.primaryDark,
-              ],
-            ),
-          ),
-          child: SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 20, 20, 60),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.2),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: const Icon(Icons.account_balance_wallet,
-                            size: 28, color: Colors.white),
-                      ),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Church Treasurer',
-                              style: TextStyle(
-                                fontSize: 24,
-                                fontWeight: FontWeight.bold,
-                                color: Theme.of(context).cardColor,
-                              ),
-                            ),
-                            if (_isLoading)
-                              const SizedBox(
-                                height: 14,
-                                width: 14,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  valueColor: AlwaysStoppedAnimation<Color>(
-                                      Colors.white70),
-                                ),
-                              )
-                            else
-                              Text(
-                                _userChurch?.churchName ?? 'No church assigned',
-                                style: const TextStyle(
-                                  fontSize: 14,
-                                  color: Colors.white70,
-                                ),
-                              ),
-                            _buildLicenseStatusLine(),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
+    return NavigationPageHeader(
+      title: 'Church Treasury',
+      subtitle: _isLoading
+          ? 'Loading your church…'
+          : (_userChurch?.churchName ?? 'No church assigned'),
+      icon: Icons.account_balance_wallet_outlined,
+      details: _buildLicenseStatusLine(),
       actions: [
         IconButton(
-          icon: const Icon(Icons.file_download),
-          tooltip: 'Export Reports',
+          icon: const Icon(Icons.file_download_outlined),
+          tooltip: 'Export reports',
           onPressed: _exportReport,
         ),
         IconButton(
@@ -506,23 +458,9 @@ class _TreasurerDashboardState extends State<TreasurerDashboard>
             // Grand Total Card
             Container(
               padding: const EdgeInsets.all(24),
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    AppColors.primaryLight,
-                    AppColors.primaryDark,
-                  ],
-                ),
-                borderRadius: BorderRadius.circular(20),
-                boxShadow: [
-                  BoxShadow(
-                    color: AppColors.primaryLight.withValues(alpha: 0.4),
-                    blurRadius: 20,
-                    offset: const Offset(0, 10),
-                  ),
-                ],
+              decoration: navigationCardDecoration(
+                context,
+                accent: const Color(0xFF428F82),
               ),
               child: Column(
                 children: [
@@ -537,7 +475,7 @@ class _TreasurerDashboardState extends State<TreasurerDashboard>
                         ),
                         child: Icon(
                           Icons.payments_rounded,
-                          color: Theme.of(context).cardColor,
+                          color: Theme.of(context).colorScheme.onSurface,
                           size: 20,
                         ),
                       ),
@@ -546,7 +484,7 @@ class _TreasurerDashboardState extends State<TreasurerDashboard>
                         report == null ? 'No Report Data' : 'Total Collection',
                         style: TextStyle(
                           fontSize: 16,
-                          color: Theme.of(context).cardColor,
+                          color: Theme.of(context).colorScheme.onSurface,
                           fontWeight: FontWeight.w500,
                         ),
                       ),
@@ -555,10 +493,11 @@ class _TreasurerDashboardState extends State<TreasurerDashboard>
                   const SizedBox(height: 16),
                   Text(
                     'RM ${total.toStringAsFixed(2)}',
+                    textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 42,
                       fontWeight: FontWeight.bold,
-                      color: Theme.of(context).cardColor,
+                      color: Theme.of(context).colorScheme.onSurface,
                       letterSpacing: -1,
                     ),
                   ),
@@ -566,9 +505,9 @@ class _TreasurerDashboardState extends State<TreasurerDashboard>
                     const SizedBox(height: 4),
                     Text(
                       DateFormat('MMMM yyyy').format(report.month),
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 13,
-                        color: Colors.white70,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
                     ),
                   ],
@@ -577,7 +516,9 @@ class _TreasurerDashboardState extends State<TreasurerDashboard>
                       padding: const EdgeInsets.only(top: 12),
                       child: Container(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 16, vertical: 8),
+                          horizontal: 16,
+                          vertical: 8,
+                        ),
                         decoration: BoxDecoration(
                           color: Colors.white.withValues(alpha: 0.2),
                           borderRadius: BorderRadius.circular(20),
@@ -592,7 +533,7 @@ class _TreasurerDashboardState extends State<TreasurerDashboard>
                             Icon(
                               _getStatusIcon(report.status),
                               size: 16,
-                              color: Theme.of(context).cardColor,
+                              color: Theme.of(context).colorScheme.onSurface,
                             ),
                             const SizedBox(width: 6),
                             Text(
@@ -600,7 +541,7 @@ class _TreasurerDashboardState extends State<TreasurerDashboard>
                               style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.bold,
-                                color: Theme.of(context).cardColor,
+                                color: Theme.of(context).colorScheme.onSurface,
                                 letterSpacing: 0.5,
                               ),
                             ),
@@ -612,37 +553,30 @@ class _TreasurerDashboardState extends State<TreasurerDashboard>
               ),
             ),
             const SizedBox(height: 16),
-            // Breakdown Cards
-            Row(
+            ResponsiveCardGrid(
+              minCardWidth: 210,
+              maxColumns: 3,
               children: [
-                Expanded(
-                  child: _buildBreakdownCard(
-                    'Tithe',
-                    tithe,
-                    Icons.account_balance,
-                    Colors.blue,
-                    total > 0 ? (tithe / total * 100) : 0,
-                  ),
+                _buildBreakdownCard(
+                  'Tithe',
+                  tithe,
+                  Icons.account_balance,
+                  const Color(0xFF5884B8),
+                  total > 0 ? tithe / total * 100 : 0,
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: _buildBreakdownCard(
-                    'Offerings',
-                    offerings,
-                    Icons.volunteer_activism,
-                    Colors.green,
-                    total > 0 ? (offerings / total * 100) : 0,
-                  ),
+                _buildBreakdownCard(
+                  'Offerings',
+                  offerings,
+                  Icons.volunteer_activism,
+                  const Color(0xFF428F82),
+                  total > 0 ? offerings / total * 100 : 0,
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: _buildBreakdownCard(
-                    'Special',
-                    special,
-                    Icons.card_giftcard,
-                    Colors.orange,
-                    total > 0 ? (special / total * 100) : 0,
-                  ),
+                _buildBreakdownCard(
+                  'Special',
+                  special,
+                  Icons.card_giftcard,
+                  const Color(0xFFBA8A45),
+                  total > 0 ? special / total * 100 : 0,
                 ),
               ],
             ),
@@ -665,77 +599,21 @@ class _TreasurerDashboardState extends State<TreasurerDashboard>
     }
   }
 
-  Widget _buildBreakdownCard(String title, double amount, IconData icon,
-      Color color, double percentage) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Column(
-        children: [
-          // Icon with circular background
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.1),
-              shape: BoxShape.circle,
-            ),
-            child: Icon(icon, color: color, size: 24),
-          ),
-          const SizedBox(height: 12),
-          // Amount
-          Text(
-            'RM ${amount.toStringAsFixed(2)}',
-            style: TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.bold,
-              color: Theme.of(context).colorScheme.onSurface,
-            ),
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: 4),
-          // Title
-          Text(
-            title,
-            style: TextStyle(
-              fontSize: 11,
-              color: Theme.of(context).textTheme.bodySmall?.color,
-            ),
-          ),
-          const SizedBox(height: 8),
-          // Progress bar
-          ClipRRect(
-            borderRadius: BorderRadius.circular(4),
-            child: LinearProgressIndicator(
-              value: percentage / 100,
-              backgroundColor: Colors.grey[200],
-              valueColor: AlwaysStoppedAnimation<Color>(color),
-              minHeight: 6,
-            ),
-          ),
-          const SizedBox(height: 4),
-          // Percentage text
-          Text(
-            '${percentage.toStringAsFixed(1)}%',
-            style: TextStyle(
-              fontSize: 10,
-              fontWeight: FontWeight.w600,
-              color: color,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+  Widget _buildBreakdownCard(
+    String title,
+    double amount,
+    IconData icon,
+    Color color,
+    double percentage,
+  ) => StatisticCard(
+    label: title,
+    value: 'RM ${amount.toStringAsFixed(2)}',
+    icon: icon,
+    accent: color,
+    valueFontSize: 22,
+    supportingText: '${percentage.toStringAsFixed(1)}% of collection',
+    progress: percentage / 100,
+  );
 
   Widget _buildReportsList() {
     if (_isLoading) {
@@ -750,12 +628,18 @@ class _TreasurerDashboardState extends State<TreasurerDashboard>
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(Icons.receipt_long_outlined,
-                  size: 64, color: Theme.of(context).dividerColor),
+              Icon(
+                Icons.receipt_long_outlined,
+                size: 64,
+                color: Theme.of(context).dividerColor,
+              ),
               const SizedBox(height: 16),
               Text(
                 'No transactions yet',
-                style: TextStyle(fontSize: 18, color: Theme.of(context).textTheme.bodySmall?.color),
+                style: TextStyle(
+                  fontSize: 18,
+                  color: Theme.of(context).textTheme.bodySmall?.color,
+                ),
               ),
               const SizedBox(height: 8),
               const Text(
@@ -772,13 +656,10 @@ class _TreasurerDashboardState extends State<TreasurerDashboard>
     return SliverPadding(
       padding: const EdgeInsets.all(16),
       sliver: SliverList(
-        delegate: SliverChildBuilderDelegate(
-          (context, index) {
-            final report = _reports[index];
-            return _buildReportCard(report);
-          },
-          childCount: _reports.length,
-        ),
+        delegate: SliverChildBuilderDelegate((context, index) {
+          final report = _reports[index];
+          return _buildReportCard(report);
+        }, childCount: _reports.length),
       ),
     );
   }
@@ -826,8 +707,9 @@ class _TreasurerDashboardState extends State<TreasurerDashboard>
                       width: 44,
                       height: 44,
                       decoration: BoxDecoration(
-                        color: _getStatusColor(report.status)
-                            .withValues(alpha: 0.1),
+                        color: _getStatusColor(
+                          report.status,
+                        ).withValues(alpha: 0.1),
                         borderRadius: BorderRadius.circular(10),
                       ),
                       child: Center(
@@ -857,7 +739,9 @@ class _TreasurerDashboardState extends State<TreasurerDashboard>
                                 Icon(
                                   Icons.church_outlined,
                                   size: 12,
-                                  color: Theme.of(context).textTheme.bodySmall?.color,
+                                  color: Theme.of(
+                                    context,
+                                  ).textTheme.bodySmall?.color,
                                 ),
                                 const SizedBox(width: 4),
                                 Expanded(
@@ -865,7 +749,9 @@ class _TreasurerDashboardState extends State<TreasurerDashboard>
                                     _userChurch!.churchName,
                                     style: TextStyle(
                                       fontSize: 12,
-                                      color: Theme.of(context).textTheme.bodySmall?.color,
+                                      color: Theme.of(
+                                        context,
+                                      ).textTheme.bodySmall?.color,
                                     ),
                                     overflow: TextOverflow.ellipsis,
                                   ),
@@ -881,10 +767,13 @@ class _TreasurerDashboardState extends State<TreasurerDashboard>
                       children: [
                         Container(
                           padding: const EdgeInsets.symmetric(
-                              horizontal: 8, vertical: 4),
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
                           decoration: BoxDecoration(
-                            color: _getStatusColor(report.status)
-                                .withValues(alpha: 0.1),
+                            color: _getStatusColor(
+                              report.status,
+                            ).withValues(alpha: 0.1),
                             borderRadius: BorderRadius.circular(10),
                           ),
                           child: Text(
@@ -929,21 +818,20 @@ class _TreasurerDashboardState extends State<TreasurerDashboard>
                   const SizedBox(height: 12),
 
                   // Financial breakdown
-                  Row(
+                  ResponsiveCardGrid(
+                    minCardWidth: 210,
+                    maxColumns: 3,
                     children: [
-                      Expanded(
-                        child: _buildMiniStat(
-                            'Tithe', report.tithe, Colors.blue),
+                      _buildMiniStat('Tithe', report.tithe, Colors.blue),
+                      _buildMiniStat(
+                        'Offerings',
+                        report.offerings,
+                        Colors.green,
                       ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: _buildMiniStat(
-                            'Offerings', report.offerings, Colors.green),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: _buildMiniStat('Special',
-                            report.specialOfferings, Colors.orange),
+                      _buildMiniStat(
+                        'Special',
+                        report.specialOfferings,
+                        Colors.orange,
                       ),
                     ],
                   ),
@@ -1025,28 +913,15 @@ class _TreasurerDashboardState extends State<TreasurerDashboard>
     );
   }
 
-  Widget _buildMiniStat(String label, double value, Color color) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: TextStyle(
-            fontSize: 10,
-            color: Colors.grey.shade600,
-          ),
-        ),
-        Text(
-          'RM ${value.toStringAsFixed(2)}',
-          style: TextStyle(
-            fontSize: 12,
-            color: color,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-      ],
-    );
-  }
+  Widget _buildMiniStat(String label, double value, Color color) =>
+      StatisticCard(
+        label: label,
+        value: 'RM ${value.toStringAsFixed(2)}',
+        icon: Icons.account_balance_wallet_outlined,
+        accent: color,
+        valueFontSize: 18,
+        compact: true,
+      );
 
   IconData _getStatusIcon(String status) {
     switch (status.toLowerCase()) {
@@ -1124,13 +999,15 @@ class _TreasurerDashboardState extends State<TreasurerDashboard>
                 const Icon(Icons.check_circle, color: Colors.white),
                 const SizedBox(width: 12),
                 Text(
-                    'Report for ${DateFormat('MMM yyyy').format(report.month)} deleted'),
+                  'Report for ${DateFormat('MMM yyyy').format(report.month)} deleted',
+                ),
               ],
             ),
             backgroundColor: Colors.green,
             behavior: SnackBarBehavior.floating,
-            shape:
-                RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10),
+            ),
           ),
         );
         _loadData(); // Reload the list

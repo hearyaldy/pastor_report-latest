@@ -88,6 +88,45 @@ class ActivityStorageService {
     return getActivitiesByDateRange(startDate, endDate);
   }
 
+  /// Get every pastor's activity reports submitted to one mission — for
+  /// mission leadership (Mission Admin and above) browsing all submissions,
+  /// not just their own. Only activities created after this field was added
+  /// carry a `missionId`, so older entries won't appear here.
+  Future<List<Activity>> getActivitiesByMission(String missionId) async {
+    try {
+      final snapshot = await _firestore
+          .collection(_activitiesCollection)
+          .where('missionId', isEqualTo: missionId)
+          .orderBy('date', descending: true)
+          .get();
+
+      return snapshot.docs
+          .map((doc) => Activity.fromJson({...doc.data(), 'id': doc.id}))
+          .toList();
+    } catch (e) {
+      debugPrint('❌ Error loading mission activities: $e');
+      return [];
+    }
+  }
+
+  /// Get every pastor's activity report across every mission — for Admin
+  /// and Super Admin, who aren't scoped to a single mission.
+  Future<List<Activity>> getAllActivities() async {
+    try {
+      final snapshot = await _firestore
+          .collection(_activitiesCollection)
+          .orderBy('date', descending: true)
+          .get();
+
+      return snapshot.docs
+          .map((doc) => Activity.fromJson({...doc.data(), 'id': doc.id}))
+          .toList();
+    } catch (e) {
+      debugPrint('❌ Error loading all activities: $e');
+      return [];
+    }
+  }
+
   /// Add a new activity
   Future<bool> addActivity(Activity activity) async {
     try {

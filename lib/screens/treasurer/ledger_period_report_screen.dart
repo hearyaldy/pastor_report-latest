@@ -1,3 +1,5 @@
+import 'package:pastor_report/widgets/statistic_card.dart';
+import 'package:pastor_report/widgets/navigation_page_design.dart';
 import 'package:flutter/material.dart';
 import 'package:pastor_report/models/church_ledger_entry_model.dart';
 import 'package:pastor_report/models/church_model.dart';
@@ -18,14 +20,28 @@ class LedgerPeriod {
   LedgerPeriod(this.start, this.end, this.label);
 }
 
-LedgerPeriod resolveLedgerPeriod(LedgerPeriodType type, int year, int periodIndex) {
+LedgerPeriod resolveLedgerPeriod(
+  LedgerPeriodType type,
+  int year,
+  int periodIndex,
+) {
   switch (type) {
     case LedgerPeriodType.month:
       final start = DateTime(year, periodIndex, 1);
       final end = DateTime(year, periodIndex + 1, 0, 23, 59, 59);
       const names = [
-        'January', 'February', 'March', 'April', 'May', 'June',
-        'July', 'August', 'September', 'October', 'November', 'December',
+        'January',
+        'February',
+        'March',
+        'April',
+        'May',
+        'June',
+        'July',
+        'August',
+        'September',
+        'October',
+        'November',
+        'December',
       ];
       return LedgerPeriod(start, end, '${names[periodIndex - 1]} $year');
     case LedgerPeriodType.quarter:
@@ -34,7 +50,11 @@ LedgerPeriod resolveLedgerPeriod(LedgerPeriodType type, int year, int periodInde
       final end = DateTime(year, startMonth + 3, 0, 23, 59, 59);
       return LedgerPeriod(start, end, 'Q$periodIndex $year');
     case LedgerPeriodType.year:
-      return LedgerPeriod(DateTime(year, 1, 1), DateTime(year, 12, 31, 23, 59, 59), '$year');
+      return LedgerPeriod(
+        DateTime(year, 1, 1),
+        DateTime(year, 12, 31, 23, 59, 59),
+        '$year',
+      );
   }
 }
 
@@ -44,7 +64,8 @@ class LedgerPeriodReportScreen extends StatefulWidget {
   const LedgerPeriodReportScreen({super.key, required this.church});
 
   @override
-  State<LedgerPeriodReportScreen> createState() => _LedgerPeriodReportScreenState();
+  State<LedgerPeriodReportScreen> createState() =>
+      _LedgerPeriodReportScreenState();
 }
 
 class _LedgerPeriodReportScreenState extends State<LedgerPeriodReportScreen> {
@@ -69,15 +90,17 @@ class _LedgerPeriodReportScreenState extends State<LedgerPeriodReportScreen> {
     setState(() => _loading = true);
     final period = resolveLedgerPeriod(_periodType, _year, _periodIndex);
     try {
-      final entries = await ChurchLedgerService.instance.getLedgerEntriesByChurch(
-        widget.church.id,
-        startDate: period.start,
-        endDate: period.end,
-      );
-      final priorEntries = await ChurchLedgerService.instance.getLedgerEntriesForRunningBalance(
-        widget.church.id,
-        asOfDate: period.start.subtract(const Duration(days: 1)),
-      );
+      final entries = await ChurchLedgerService.instance
+          .getLedgerEntriesByChurch(
+            widget.church.id,
+            startDate: period.start,
+            endDate: period.end,
+          );
+      final priorEntries = await ChurchLedgerService.instance
+          .getLedgerEntriesForRunningBalance(
+            widget.church.id,
+            asOfDate: period.start.subtract(const Duration(days: 1)),
+          );
       if (!mounted) return;
       setState(() {
         _entries = entries;
@@ -88,7 +111,10 @@ class _LedgerPeriodReportScreenState extends State<LedgerPeriodReportScreen> {
       if (!mounted) return;
       setState(() => _loading = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to load report: $e'), backgroundColor: Colors.red),
+        SnackBar(
+          content: Text('Failed to load report: $e'),
+          backgroundColor: Colors.red,
+        ),
       );
     }
   }
@@ -113,15 +139,19 @@ class _LedgerPeriodReportScreenState extends State<LedgerPeriodReportScreen> {
         openingBalance: _openingBalance,
       );
       await PlatformFileService.getInstance().saveAndShareFile(
-        fileName: 'ledger_report_${widget.church.churchName}_${period.label}.pdf'
-            .replaceAll(' ', '_'),
+        fileName:
+            'ledger_report_${widget.church.churchName}_${period.label}.pdf'
+                .replaceAll(' ', '_'),
         bytes: bytes,
         mimeType: 'application/pdf',
       );
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to export PDF: $e'), backgroundColor: Colors.red),
+        SnackBar(
+          content: Text('Failed to export PDF: $e'),
+          backgroundColor: Colors.red,
+        ),
       );
     } finally {
       if (mounted) setState(() => _exporting = false);
@@ -131,7 +161,10 @@ class _LedgerPeriodReportScreenState extends State<LedgerPeriodReportScreen> {
   @override
   Widget build(BuildContext context) {
     final totals = ledgerCategoryTotals(_entries);
-    final endingBalance = ledgerRunningBalance(_entries, openingBalance: _openingBalance);
+    final endingBalance = ledgerRunningBalance(
+      _entries,
+      openingBalance: _openingBalance,
+    );
 
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
@@ -145,7 +178,10 @@ class _LedgerPeriodReportScreenState extends State<LedgerPeriodReportScreen> {
                 ? const SizedBox(
                     width: 20,
                     height: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
                   )
                 : const Icon(Icons.picture_as_pdf),
             tooltip: 'Export PDF',
@@ -199,12 +235,24 @@ class _LedgerPeriodReportScreenState extends State<LedgerPeriodReportScreen> {
               decoration: const InputDecoration(
                 labelText: 'Period',
                 border: OutlineInputBorder(),
-                contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                contentPadding: EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
               ),
               items: const [
-                DropdownMenuItem(value: LedgerPeriodType.month, child: Text('Month')),
-                DropdownMenuItem(value: LedgerPeriodType.quarter, child: Text('Quarter')),
-                DropdownMenuItem(value: LedgerPeriodType.year, child: Text('Year')),
+                DropdownMenuItem(
+                  value: LedgerPeriodType.month,
+                  child: Text('Month'),
+                ),
+                DropdownMenuItem(
+                  value: LedgerPeriodType.quarter,
+                  child: Text('Quarter'),
+                ),
+                DropdownMenuItem(
+                  value: LedgerPeriodType.year,
+                  child: Text('Year'),
+                ),
               ],
               onChanged: (value) {
                 if (value == null) return;
@@ -220,10 +268,17 @@ class _LedgerPeriodReportScreenState extends State<LedgerPeriodReportScreen> {
               decoration: const InputDecoration(
                 labelText: 'Year',
                 border: OutlineInputBorder(),
-                contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                contentPadding: EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
               ),
               items: [
-                for (var y = DateTime.now().year - 2; y <= DateTime.now().year; y++)
+                for (
+                  var y = DateTime.now().year - 2;
+                  y <= DateTime.now().year;
+                  y++
+                )
                   DropdownMenuItem(value: y, child: Text('$y')),
               ],
               onChanged: (value) {
@@ -237,14 +292,25 @@ class _LedgerPeriodReportScreenState extends State<LedgerPeriodReportScreen> {
             const SizedBox(width: 12),
             Expanded(
               child: DropdownButtonFormField<int>(
-                initialValue: _periodIndex.clamp(1, _periodType == LedgerPeriodType.month ? 12 : 4),
+                initialValue: _periodIndex.clamp(
+                  1,
+                  _periodType == LedgerPeriodType.month ? 12 : 4,
+                ),
                 decoration: InputDecoration(
-                  labelText: _periodType == LedgerPeriodType.month ? 'Month' : 'Quarter',
+                  labelText: _periodType == LedgerPeriodType.month
+                      ? 'Month'
+                      : 'Quarter',
                   border: const OutlineInputBorder(),
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
                 ),
                 items: _periodType == LedgerPeriodType.month
-                    ? [for (var m = 1; m <= 12; m++) DropdownMenuItem(value: m, child: Text('$m'))]
+                    ? [
+                        for (var m = 1; m <= 12; m++)
+                          DropdownMenuItem(value: m, child: Text('$m')),
+                      ]
                     : const [
                         DropdownMenuItem(value: 1, child: Text('Q1')),
                         DropdownMenuItem(value: 2, child: Text('Q2')),
@@ -264,35 +330,59 @@ class _LedgerPeriodReportScreenState extends State<LedgerPeriodReportScreen> {
     );
   }
 
-  Widget _summaryCard(LedgerTotals totals, double endingBalance) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: Theme.of(context).shadowColor.withValues(alpha: 0.05),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
+  Widget _summaryCard(LedgerTotals totals, double endingBalance) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Text(
+        'Summary',
+        style: Theme.of(
+          context,
+        ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+      ),
+      const SizedBox(height: 12),
+      ResponsiveCardGrid(
+        minCardWidth: 210,
+        maxColumns: 3,
+        children: [
+          StatisticCard(
+            label: 'Opening balance',
+            value: 'RM ${_openingBalance.toStringAsFixed(2)}',
+            icon: Icons.account_balance_wallet_outlined,
+            accent: AppColors.primaryLight,
+            valueFontSize: 22,
+          ),
+          StatisticCard(
+            label: 'Total income',
+            value: 'RM ${totals.totalIncome.toStringAsFixed(2)}',
+            icon: Icons.south_west_rounded,
+            accent: Colors.green,
+            valueFontSize: 22,
+          ),
+          StatisticCard(
+            label: 'Total expense',
+            value: 'RM ${totals.totalExpense.toStringAsFixed(2)}',
+            icon: Icons.north_east_rounded,
+            accent: Colors.red,
+            valueFontSize: 22,
+          ),
+          StatisticCard(
+            label: 'Net',
+            value: 'RM ${totals.net.toStringAsFixed(2)}',
+            icon: Icons.balance_outlined,
+            accent: AppColors.primaryLight,
+            valueFontSize: 22,
+          ),
+          StatisticCard(
+            label: 'Ending balance',
+            value: 'RM ${endingBalance.toStringAsFixed(2)}',
+            icon: Icons.account_balance_outlined,
+            accent: AppColors.primaryLight,
+            valueFontSize: 22,
           ),
         ],
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text('Summary', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-          const SizedBox(height: 12),
-          _row('Opening balance', _openingBalance),
-          _row('Total income', totals.totalIncome, color: Colors.green),
-          _row('Total expense', totals.totalExpense, color: Colors.red),
-          const Divider(),
-          _row('Net', totals.net, bold: true),
-          _row('Ending balance', endingBalance, bold: true, color: AppColors.primaryLight),
-        ],
-      ),
-    );
-  }
+    ],
+  );
 
   Widget _categoryBreakdown(LedgerTotals totals) {
     return Container(
@@ -311,7 +401,10 @@ class _LedgerPeriodReportScreenState extends State<LedgerPeriodReportScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('By Category', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+          const Text(
+            'By Category',
+            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+          ),
           const SizedBox(height: 12),
           if (totals.categoryTotals.isEmpty)
             const Text('No entries for this period.')

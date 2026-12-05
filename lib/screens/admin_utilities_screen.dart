@@ -1891,12 +1891,12 @@ class AdminUtilitiesScreen extends StatelessWidget {
                 onTap: () {
                   final user =
                       Provider.of<AuthProvider>(context, listen: false).user;
+                  if (user == null) return;
                   Navigator.push(
                     context,
                     MaterialPageRoute(
                       builder: (_) => PendingAccountApprovalsScreen(
-                        missionId: user?.mission ?? '',
-                        adminUid: user?.uid ?? '',
+                        adminUser: user,
                       ),
                     ),
                   );

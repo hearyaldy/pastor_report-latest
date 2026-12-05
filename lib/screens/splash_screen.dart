@@ -53,13 +53,22 @@ class _SplashScreenState extends State<SplashScreen>
     if (authProvider.isAuthenticated && authProvider.user != null) {
       final user = authProvider.user!;
 
-      // A first-time Google sign-in account has no mission yet — pick one
-      // before onboarding (which requires it to already be set).
-      if (user.mission == null || user.mission!.isEmpty) {
+      // A pending (not-yet-approved) account without a mission yet (e.g. the
+      // app was killed before they finished Mission Selection) goes back
+      // there first — otherwise every Mission Admin across every mission
+      // would see it as an unclaimed sign-in, instead of just the right one.
+      if (!user.isApproved && (user.mission == null || user.mission!.isEmpty)) {
         Navigator.pushReplacement(
           context,
           MaterialPageRoute(builder: (_) => const MissionSelectionScreen()),
         );
+        return;
+      }
+
+      // Otherwise, a pending account goes straight to Home, where MainScreen
+      // shows the awaiting-approval notice.
+      if (!user.isApproved) {
+        Navigator.pushReplacementNamed(context, AppConstants.routeHome);
         return;
       }
 

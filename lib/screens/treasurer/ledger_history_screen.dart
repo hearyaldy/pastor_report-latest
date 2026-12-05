@@ -1,3 +1,6 @@
+import 'package:pastor_report/widgets/statistic_card.dart';
+import 'package:pastor_report/widgets/navigation_page_design.dart';
+import 'package:pastor_report/widgets/line_theme_background.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
@@ -16,7 +19,11 @@ class LedgerHistoryScreen extends StatefulWidget {
   final Church church;
   final DateTime? initialMonth;
 
-  const LedgerHistoryScreen({super.key, required this.church, this.initialMonth});
+  const LedgerHistoryScreen({
+    super.key,
+    required this.church,
+    this.initialMonth,
+  });
 
   @override
   State<LedgerHistoryScreen> createState() => _LedgerHistoryScreenState();
@@ -40,15 +47,14 @@ class _LedgerHistoryScreenState extends State<LedgerHistoryScreen> {
   Future<void> _load() async {
     setState(() => _loading = true);
     try {
-      final entries = await ChurchLedgerService.instance.getLedgerEntriesByChurch(
-        widget.church.id,
-        month: _month,
-      );
+      final entries = await ChurchLedgerService.instance
+          .getLedgerEntriesByChurch(widget.church.id, month: _month);
       final startOfMonth = DateTime(_month.year, _month.month, 1);
-      final priorEntries = await ChurchLedgerService.instance.getLedgerEntriesForRunningBalance(
-        widget.church.id,
-        asOfDate: startOfMonth.subtract(const Duration(days: 1)),
-      );
+      final priorEntries = await ChurchLedgerService.instance
+          .getLedgerEntriesForRunningBalance(
+            widget.church.id,
+            asOfDate: startOfMonth.subtract(const Duration(days: 1)),
+          );
       final report = await FinancialReportService.instance
           .getReportByChurchAndMonth(widget.church.id, _month);
 
@@ -63,31 +69,45 @@ class _LedgerHistoryScreenState extends State<LedgerHistoryScreen> {
       if (!mounted) return;
       setState(() => _loading = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to load ledger: $e'), backgroundColor: Colors.red),
+        SnackBar(
+          content: Text('Failed to load ledger: $e'),
+          backgroundColor: Colors.red,
+        ),
       );
     }
   }
 
   void _changeMonth(int deltaMonths) {
-    setState(() => _month = DateTime(_month.year, _month.month + deltaMonths, 1));
+    setState(
+      () => _month = DateTime(_month.year, _month.month + deltaMonths, 1),
+    );
     _load();
   }
 
   Future<void> _toggleFinalize() async {
     final authProvider = Provider.of<AuthProvider>(context, listen: false);
     final uid = authProvider.user?.uid ?? '';
-    final confirmed = await showDialog<bool>(
+    final confirmed =
+        await showDialog<bool>(
           context: context,
           builder: (context) => AlertDialog(
             title: Text(_isFinalized ? 'Unlock Month' : 'Finalize Month'),
-            content: Text(_isFinalized
-                ? 'This will reopen ${DateFormat('MMMM yyyy').format(_month)} for editing.'
-                : 'This will lock ${DateFormat('MMMM yyyy').format(_month)}. No further ledger entries can be added or edited for this month until it is unlocked.'),
+            content: Text(
+              _isFinalized
+                  ? 'This will reopen ${DateFormat('MMMM yyyy').format(_month)} for editing.'
+                  : 'This will lock ${DateFormat('MMMM yyyy').format(_month)}. No further ledger entries can be added or edited for this month until it is unlocked.',
+            ),
             actions: [
-              TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('CANCEL')),
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('CANCEL'),
+              ),
               ElevatedButton(
                 onPressed: () => Navigator.pop(context, true),
-                style: ElevatedButton.styleFrom(backgroundColor: AppColors.primaryLight, foregroundColor: Colors.white),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primaryLight,
+                  foregroundColor: Colors.white,
+                ),
                 child: Text(_isFinalized ? 'UNLOCK' : 'FINALIZE'),
               ),
             ],
@@ -98,9 +118,17 @@ class _LedgerHistoryScreenState extends State<LedgerHistoryScreen> {
 
     try {
       if (_isFinalized) {
-        await FinancialReportService.instance.unlockMonth(widget.church.id, _month, editedBy: uid);
+        await FinancialReportService.instance.unlockMonth(
+          widget.church.id,
+          _month,
+          editedBy: uid,
+        );
       } else {
-        await FinancialReportService.instance.finalizeMonth(widget.church.id, _month, editedBy: uid);
+        await FinancialReportService.instance.finalizeMonth(
+          widget.church.id,
+          _month,
+          editedBy: uid,
+        );
       }
       _load();
     } catch (e) {
@@ -114,127 +142,143 @@ class _LedgerHistoryScreenState extends State<LedgerHistoryScreen> {
   @override
   Widget build(BuildContext context) {
     final totals = ledgerCategoryTotals(_entries);
-    final runningBalance = ledgerRunningBalance(_entries, openingBalance: _openingBalance);
+    final runningBalance = ledgerRunningBalance(
+      _entries,
+      openingBalance: _openingBalance,
+    );
 
-    return Scaffold(
-      appBar: AppBar(
-        backgroundColor: AppColors.primaryLight,
-        foregroundColor: Colors.white,
-        title: const Text('Ledger History'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.bar_chart),
-            tooltip: 'Period Report',
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (context) => LedgerPeriodReportScreen(church: widget.church),
-              ),
-            ),
-          ),
-        ],
-      ),
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      body: WebWrapper(
-        child: _loading
-            ? const Center(child: CircularProgressIndicator())
-            : RefreshIndicator(
-                onRefresh: _load,
-                child: ListView(
-                  padding: const EdgeInsets.all(16),
-                  children: [
-                    _monthSelectorCard(),
-                    const SizedBox(height: 16),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: _breakdownCard(
-                              'Income', totals.totalIncome, Icons.arrow_downward, Colors.green),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: _breakdownCard(
-                              'Expense', totals.totalExpense, Icons.arrow_upward, Colors.red),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: _breakdownCard('Balance', runningBalance, Icons.account_balance,
-                              AppColors.primaryLight),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-                    SizedBox(
-                      width: double.infinity,
-                      child: OutlinedButton.icon(
-                        onPressed: _toggleFinalize,
-                        icon: Icon(_isFinalized ? Icons.lock_open : Icons.lock_outline),
-                        label: Text(_isFinalized ? 'UNLOCK MONTH' : 'FINALIZE MONTH'),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: AppColors.primaryLight,
-                          side: BorderSide(color: AppColors.primaryLight),
-                          padding: const EdgeInsets.symmetric(vertical: 12),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    if (_entries.isEmpty)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 40),
-                        child: Center(
-                          child: Column(
-                            children: [
-                              Icon(Icons.receipt_long_outlined,
-                                  size: 64, color: Theme.of(context).dividerColor),
-                              const SizedBox(height: 16),
-                              Text(
-                                'No entries for this month yet',
-                                style: TextStyle(
-                                    fontSize: 16,
-                                    color: Theme.of(context).textTheme.bodySmall?.color),
-                              ),
-                            ],
-                          ),
-                        ),
-                      )
-                    else
-                      ..._entries.map((entry) => _entryCard(entry)),
-                  ],
+    return NavigationPageSurface(
+      pattern: LineBackgroundPattern.ledger,
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('Ledger History'),
+          actions: [
+            IconButton(
+              icon: const Icon(Icons.bar_chart),
+              tooltip: 'Period Report',
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) =>
+                      LedgerPeriodReportScreen(church: widget.church),
                 ),
               ),
-      ),
-      floatingActionButton: _isFinalized
-          ? null
-          : FloatingActionButton(
-              backgroundColor: AppColors.primaryLight,
-              onPressed: () async {
-                final result = await Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) => LedgerEntryForm(church: widget.church),
-                  ),
-                );
-                if (result == true) _load();
-              },
-              child: const Icon(Icons.add, color: Colors.white),
             ),
+          ],
+        ),
+        backgroundColor: Colors.transparent,
+        body: WebWrapper(
+          maxWidth: 1100,
+          child: _loading
+              ? const Center(child: CircularProgressIndicator())
+              : RefreshIndicator(
+                  onRefresh: _load,
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 112),
+                    children: [
+                      _monthSelectorCard(),
+                      const SizedBox(height: 16),
+                      ResponsiveCardGrid(
+                        minCardWidth: 210,
+                        maxColumns: 3,
+                        children: [
+                          _breakdownCard(
+                            'Income',
+                            totals.totalIncome,
+                            Icons.arrow_downward,
+                            const Color(0xFF428F82),
+                          ),
+                          _breakdownCard(
+                            'Expense',
+                            totals.totalExpense,
+                            Icons.arrow_upward,
+                            const Color(0xFFB67588),
+                          ),
+                          _breakdownCard(
+                            'Balance',
+                            runningBalance,
+                            Icons.account_balance,
+                            const Color(0xFF5884B8),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                          onPressed: _toggleFinalize,
+                          icon: Icon(
+                            _isFinalized ? Icons.lock_open : Icons.lock_outline,
+                          ),
+                          label: Text(
+                            _isFinalized ? 'UNLOCK MONTH' : 'FINALIZE MONTH',
+                          ),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: AppColors.primaryLight,
+                            side: BorderSide(color: AppColors.primaryLight),
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      if (_entries.isEmpty)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 40),
+                          child: Center(
+                            child: Column(
+                              children: [
+                                Icon(
+                                  Icons.receipt_long_outlined,
+                                  size: 64,
+                                  color: Theme.of(context).dividerColor,
+                                ),
+                                const SizedBox(height: 16),
+                                Text(
+                                  'No entries for this month yet',
+                                  style: TextStyle(
+                                    fontSize: 16,
+                                    color: Theme.of(
+                                      context,
+                                    ).textTheme.bodySmall?.color,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        )
+                      else
+                        ..._entries.map((entry) => _entryCard(entry)),
+                    ],
+                  ),
+                ),
+        ),
+        floatingActionButton: navigationActionInset(
+          context,
+          _isFinalized
+              ? null
+              : FloatingActionButton(
+                  backgroundColor: AppColors.primaryLight,
+                  onPressed: () async {
+                    final result = await Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) =>
+                            LedgerEntryForm(church: widget.church),
+                      ),
+                    );
+                    if (result == true) _load();
+                  },
+                  child: const Icon(Icons.add, color: Colors.white),
+                ),
+        ),
+      ),
     );
   }
 
-  BoxDecoration _cardDecoration() {
-    return BoxDecoration(
-      color: Theme.of(context).cardColor,
-      borderRadius: BorderRadius.circular(16),
-      boxShadow: [
-        BoxShadow(
-          color: Theme.of(context).shadowColor.withValues(alpha: 0.05),
-          blurRadius: 10,
-          offset: const Offset(0, 4),
-        ),
-      ],
-    );
-  }
+  BoxDecoration _cardDecoration() => navigationCardDecoration(context);
 
   Widget _monthSelectorCard() {
     return Container(
@@ -253,11 +297,19 @@ class _LedgerHistoryScreenState extends State<LedgerHistoryScreen> {
             child: Center(
               child: Column(
                 children: [
-                  Text(DateFormat('MMMM yyyy').format(_month),
-                      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                  Text(
+                    DateFormat('MMMM yyyy').format(_month),
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
                   const SizedBox(height: 2),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 2,
+                    ),
                     decoration: BoxDecoration(
                       color: (_isFinalized ? Colors.orange : Colors.grey)
                           .withValues(alpha: 0.1),
@@ -266,7 +318,9 @@ class _LedgerHistoryScreenState extends State<LedgerHistoryScreen> {
                     child: Text(
                       _isFinalized ? 'SUBMITTED (LOCKED)' : 'DRAFT',
                       style: TextStyle(
-                        color: _isFinalized ? Colors.orange : Colors.grey.shade600,
+                        color: _isFinalized
+                            ? Colors.orange
+                            : Colors.grey.shade600,
                         fontWeight: FontWeight.bold,
                         fontSize: 11,
                       ),
@@ -288,55 +342,38 @@ class _LedgerHistoryScreenState extends State<LedgerHistoryScreen> {
     );
   }
 
-  Widget _breakdownCard(String title, double amount, IconData icon, Color color) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: _cardDecoration(),
-      child: Column(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.1),
-              shape: BoxShape.circle,
-            ),
-            child: Icon(icon, color: color, size: 20),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'RM ${amount.toStringAsFixed(2)}',
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.bold,
-              color: Theme.of(context).colorScheme.onSurface,
-            ),
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: 2),
-          Text(
-            title,
-            style: TextStyle(fontSize: 11, color: Theme.of(context).textTheme.bodySmall?.color),
-          ),
-        ],
-      ),
-    );
-  }
+  Widget _breakdownCard(
+    String title,
+    double amount,
+    IconData icon,
+    Color color,
+  ) => StatisticCard(
+    label: title,
+    value: 'RM ${amount.toStringAsFixed(2)}',
+    icon: icon,
+    accent: color,
+    valueFontSize: 22,
+  );
 
   Future<void> _editEntry(ChurchLedgerEntry entry) async {
     final result = await Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (context) => LedgerEntryForm(church: widget.church, entry: entry),
+        builder: (context) =>
+            LedgerEntryForm(church: widget.church, entry: entry),
       ),
     );
     if (result == true) _load();
   }
 
   Future<void> _deleteEntry(ChurchLedgerEntry entry) async {
-    final confirmed = await showDialog<bool>(
+    final confirmed =
+        await showDialog<bool>(
           context: context,
           builder: (context) => AlertDialog(
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+            ),
             title: const Text('Delete Entry'),
             content: Text(
               'Delete this ${ledgerCategoryLabel(entry.category)} entry of '
@@ -368,7 +405,10 @@ class _LedgerHistoryScreenState extends State<LedgerHistoryScreen> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to delete entry: $e'), backgroundColor: Colors.red),
+        SnackBar(
+          content: Text('Failed to delete entry: $e'),
+          backgroundColor: Colors.red,
+        ),
       );
     }
   }
@@ -408,7 +448,10 @@ class _LedgerHistoryScreenState extends State<LedgerHistoryScreen> {
                             (entry.customCategoryLabel != null
                                 ? ' — ${entry.customCategoryLabel}'
                                 : ''),
-                        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                       const SizedBox(height: 4),
                       Text(

@@ -4,8 +4,12 @@ import 'package:pastor_report/services/mission_service.dart';
 import 'package:pastor_report/services/district_service.dart';
 import 'package:pastor_report/services/region_service.dart';
 import 'package:pastor_report/models/user_model.dart';
+import 'package:pastor_report/models/mission_model.dart';
+import 'package:pastor_report/models/district_model.dart';
 import 'package:pastor_report/utils/constants.dart';
 import 'package:pastor_report/utils/web_wrapper.dart';
+import 'package:pastor_report/widgets/navigation_page_design.dart';
+import 'package:pastor_report/widgets/line_theme_background.dart';
 
 class UserManagementScreen extends StatefulWidget {
   const UserManagementScreen({super.key});
@@ -41,9 +45,9 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
     // Apply search filter
     if (_searchQuery.isNotEmpty) {
       filtered = filtered.where((user) {
-        return user.displayName
-                .toLowerCase()
-                .contains(_searchQuery.toLowerCase()) ||
+        return user.displayName.toLowerCase().contains(
+              _searchQuery.toLowerCase(),
+            ) ||
             user.email.toLowerCase().contains(_searchQuery.toLowerCase());
       }).toList();
     }
@@ -64,78 +68,42 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-
-    return Scaffold(
-      body: WebWrapper(
-        child: RefreshIndicator(
-          onRefresh: () async {
-            setState(() {});
-          },
-          child: CustomScrollView(
-            slivers: [
-              _buildModernAppBar(),
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    children: [
-                      _buildSearchBar(),
-                      const SizedBox(height: 16),
-                      _buildFilterRow(),
-                    ],
+    return NavigationPageSurface(
+      pattern: LineBackgroundPattern.admin,
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        body: WebWrapper(
+          child: RefreshIndicator(
+            onRefresh: () async {
+              setState(() {});
+            },
+            child: CustomScrollView(
+              slivers: [
+                NavigationPageHeader(
+                  title: 'User Management',
+                  subtitle: 'Manage accounts, roles, and mission assignments.',
+                  icon: Icons.people_alt_rounded,
+                  onBack: () => Navigator.pop(context),
+                ),
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+                    child: Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: navigationCardDecoration(context),
+                      child: Column(
+                        children: [
+                          _buildSearchBar(),
+                          const SizedBox(height: 12),
+                          _buildFilterRow(),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
-              ),
-              _buildUserList(),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildModernAppBar() {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-
-    return SliverAppBar(
-      expandedHeight: 160,
-      floating: false,
-      pinned: true,
-      backgroundColor: colorScheme.primary,
-      flexibleSpace: FlexibleSpaceBar(
-        title: Text(
-          'User Management',
-          style: TextStyle(
-            fontWeight: FontWeight.bold,
-            color: colorScheme.onPrimary,
-          ),
-        ),
-        background: Container(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [
-                colorScheme.primary,
-                colorScheme.primaryContainer,
+                _buildUserList(),
               ],
             ),
-          ),
-          child: Stack(
-            children: [
-              Positioned(
-                right: -30,
-                top: -30,
-                child: Icon(
-                  Icons.people_alt_rounded,
-                  size: 150,
-                  color: colorScheme.onPrimary.withOpacity(0.1),
-                ),
-              ),
-            ],
           ),
         ),
       ),
@@ -143,8 +111,6 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
   }
 
   Widget _buildSearchBar() {
-    final theme = Theme.of(context);
-
     return TextField(
       decoration: InputDecoration(
         hintText: 'Search users by name or email...',
@@ -160,7 +126,7 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
               )
             : null,
         filled: true,
-        fillColor: theme.cardColor,
+        fillColor: Theme.of(context).colorScheme.surface.withAlpha(140),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
           borderSide: BorderSide.none,
@@ -175,9 +141,6 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
   }
 
   Widget _buildFilterRow() {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-
     return StreamBuilder<List<UserModel>>(
       stream: userService.getUsersStream(),
       builder: (context, snapshot) {
@@ -205,25 +168,29 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
             labelText: 'Filter by Mission',
             prefixIcon: const Icon(Icons.business, size: 20),
             filled: true,
-            fillColor: theme.cardColor,
+            fillColor: Theme.of(context).colorScheme.surface.withAlpha(140),
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
               borderSide: BorderSide.none,
             ),
-            contentPadding:
-                const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 12,
+              vertical: 12,
+            ),
             isDense: true,
           ),
           isExpanded: true,
           items: [
             const DropdownMenuItem(value: null, child: Text('All Missions')),
-            ...missions.map((m) => DropdownMenuItem(
-                  value: m,
-                  child: Text(
-                    MissionService().getMissionNameById(m),
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                )),
+            ...missions.map(
+              (m) => DropdownMenuItem(
+                value: m,
+                child: Text(
+                  MissionService().getMissionNameById(m),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ),
           ],
           onChanged: (value) {
             setState(() {
@@ -317,13 +284,15 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
         for (var role in sortedRoles) {
           roleGroups.add(_buildRoleSectionHeader(role));
           roleGroups.addAll(
-              usersByRole[role]!.map((user) => _buildUserCard(user)).toList());
-          roleGroups
-              .add(const SizedBox(height: 24)); // Add space between role groups
+            usersByRole[role]!.map((user) => _buildUserCard(user)).toList(),
+          );
+          roleGroups.add(
+            const SizedBox(height: 24),
+          ); // Add space between role groups
         }
 
         return SliverPadding(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
           sliver: SliverList(
             delegate: SliverChildBuilderDelegate(
               (context, index) => roleGroups[index],
@@ -359,9 +328,8 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
               decoration: BoxDecoration(
                 color: roleColor.withOpacity(
-                    Theme.of(context).brightness == Brightness.dark
-                        ? 0.3
-                        : 0.2),
+                  Theme.of(context).brightness == Brightness.dark ? 0.3 : 0.2,
+                ),
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Text(
@@ -387,22 +355,7 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
 
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
-      decoration: BoxDecoration(
-        color: Theme.of(context).cardColor,
-        border: Border.all(
-            color: roleColor.withOpacity(
-                Theme.of(context).brightness == Brightness.dark ? 0.5 : 0.3),
-            width: 1.5),
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: roleColor.withOpacity(
-                Theme.of(context).brightness == Brightness.dark ? 0.2 : 0.08),
-            blurRadius: 10,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
+      decoration: navigationCardDecoration(context, accent: roleColor),
       child: Material(
         color: Colors.transparent,
         child: Stack(
@@ -417,8 +370,8 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
                 decoration: BoxDecoration(
                   color: roleColor,
                   borderRadius: const BorderRadius.only(
-                    bottomLeft: Radius.circular(16),
-                    topRight: Radius.circular(16),
+                    bottomLeft: Radius.circular(20),
+                    topRight: Radius.circular(20),
                   ),
                 ),
                 child: Center(
@@ -431,7 +384,7 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
               ),
             ),
             InkWell(
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: BorderRadius.circular(20),
               onTap: () => _showUserDetails(user),
               child: Padding(
                 padding: const EdgeInsets.all(16),
@@ -447,9 +400,10 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
                           end: Alignment.bottomRight,
                           colors: [
                             roleColor.withOpacity(
-                                Theme.of(context).brightness == Brightness.dark
-                                    ? 0.6
-                                    : 0.8),
+                              Theme.of(context).brightness == Brightness.dark
+                                  ? 0.6
+                                  : 0.8,
+                            ),
                             roleColor,
                           ],
                         ),
@@ -481,9 +435,9 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
                             user.email,
                             style: TextStyle(
                               fontSize: 13,
-                              color: Theme.of(context)
-                                  .colorScheme
-                                  .onSurfaceVariant,
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.onSurfaceVariant,
                             ),
                             overflow: TextOverflow.ellipsis,
                           ),
@@ -495,17 +449,22 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
                               _buildChip(
                                 user.role ?? 'User',
                                 _getRoleIcon(user.userRole),
-                                _getRoleColor(user.userRole, brightness)
-                                    .withOpacity(Theme.of(context).brightness ==
-                                            Brightness.dark
-                                        ? 0.2
-                                        : 0.1),
+                                _getRoleColor(
+                                  user.userRole,
+                                  brightness,
+                                ).withOpacity(
+                                  Theme.of(context).brightness ==
+                                          Brightness.dark
+                                      ? 0.2
+                                      : 0.1,
+                                ),
                                 _getRoleColor(user.userRole, brightness),
                               ),
                               if (user.mission != null)
                                 _buildChip(
-                                  MissionService()
-                                      .getMissionNameById(user.mission),
+                                  MissionService().getMissionNameById(
+                                    user.mission,
+                                  ),
                                   Icons.business,
                                   Colors.blue.shade100,
                                   Colors.blue.shade700,
@@ -523,31 +482,52 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
                         IconButton(
                           icon: Icon(
                             Icons.manage_accounts,
-                            color: _currentUser?.userRole
-                                        .canManageRole(user.userRole) ==
+                            color:
+                                _currentUser?.userRole.canManageRole(
+                                      user.userRole,
+                                    ) ==
                                     true
-                                ? AppColors.primaryLight
+                                ? Theme.of(context).colorScheme.primary
                                 : Colors.grey,
                           ),
-                          onPressed: _currentUser?.userRole
-                                      .canManageRole(user.userRole) ==
+                          onPressed:
+                              _currentUser?.userRole.canManageRole(
+                                    user.userRole,
+                                  ) ==
                                   true
                               ? () => _showChangeRoleDialog(user)
                               : null,
                           tooltip: 'Manage Role',
                         ),
+                        // Change mission button — global admin/super admin
+                        // only; the rules only let a mission admin claim an
+                        // unclaimed sign-in into their own mission, not
+                        // reassign an already-approved user's mission.
+                        if (_currentUser?.isAdmin == true)
+                          IconButton(
+                            icon: Icon(
+                              Icons.business,
+                              color: Theme.of(context).colorScheme.primary,
+                            ),
+                            onPressed: () => _showChangeMissionDialog(user),
+                            tooltip: 'Change Mission',
+                          ),
                         // Delete button
                         IconButton(
                           icon: Icon(
                             Icons.delete_outline,
-                            color: _currentUser?.userRole
-                                        .canManageRole(user.userRole) ==
+                            color:
+                                _currentUser?.userRole.canManageRole(
+                                      user.userRole,
+                                    ) ==
                                     true
                                 ? Colors.red.shade400
                                 : Colors.grey,
                           ),
-                          onPressed: _currentUser?.userRole
-                                      .canManageRole(user.userRole) ==
+                          onPressed:
+                              _currentUser?.userRole.canManageRole(
+                                    user.userRole,
+                                  ) ==
                                   true
                               ? () => _confirmDeleteUser(user)
                               : null,
@@ -664,7 +644,11 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
   }
 
   Widget _buildChip(
-      String label, IconData icon, Color bgColor, Color textColor) {
+    String label,
+    IconData icon,
+    Color bgColor,
+    Color textColor,
+  ) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
@@ -695,12 +679,15 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (context) => Container(
-        height: MediaQuery.of(context).size.height * 0.7,
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.of(context).size.height * 0.85,
+        ),
         decoration: BoxDecoration(
           color: Theme.of(context).cardColor,
           borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
         ),
         child: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
             // Handle bar
             Container(
@@ -712,126 +699,202 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
                 borderRadius: BorderRadius.circular(2),
               ),
             ),
-            // Header
-            Container(
-              padding: const EdgeInsets.all(24),
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: user.isAdmin
-                      ? [Colors.red, Colors.red.shade700]
-                      : [AppColors.primaryLight, AppColors.primaryDark],
-                ),
-              ),
-              child: Column(
-                children: [
-                  Container(
-                    width: 80,
-                    height: 80,
-                    decoration: const BoxDecoration(
-                      color: Colors.white,
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(
-                      user.isAdmin ? Icons.admin_panel_settings : Icons.person,
-                      size: 40,
-                      color: user.isAdmin ? Colors.red : AppColors.primaryLight,
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    user.displayName,
-                    style: const TextStyle(
-                      fontSize: 24,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.white,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.2),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Text(
-                      user.isAdmin ? 'Admin' : 'Pastor',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            // Details
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.all(24),
-                children: [
-                  _buildDetailRow(Icons.email, 'Email', user.email),
-                  const SizedBox(height: 16),
-                  _buildDetailRow(Icons.badge, 'User ID', user.uid),
-                  if (user.mission != null) ...[
-                    const SizedBox(height: 16),
-                    _buildDetailRow(Icons.business, 'Mission',
-                        MissionService().getMissionNameById(user.mission)),
-                  ],
-                  if (user.district != null) ...[
-                    const SizedBox(height: 16),
-                    FutureBuilder<String>(
-                      future:
-                          DistrictService().getDistrictNameById(user.district),
-                      builder: (context, snapshot) {
-                        final districtName = snapshot.data ?? user.district!;
-                        return _buildDetailRow(
-                            Icons.map, 'District', districtName);
-                      },
-                    ),
-                  ],
-                  if (user.region != null) ...[
-                    const SizedBox(height: 16),
-                    FutureBuilder<String>(
-                      future: RegionService().getRegionNameById(user.region),
-                      builder: (context, snapshot) {
-                        final regionName = snapshot.data ?? user.region!;
-                        return _buildDetailRow(
-                            Icons.place, 'Region', regionName);
-                      },
-                    ),
-                  ],
-                  if (user.role != null) ...[
-                    const SizedBox(height: 16),
-                    _buildDetailRow(Icons.work, 'Position', user.role!),
-                  ],
-                  const SizedBox(height: 24),
-                  // Actions
-                  SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton.icon(
-                      onPressed:
-                          _currentUser?.userRole.canManageRole(user.userRole) ==
-                                  true
-                              ? () {
-                                  Navigator.pop(context);
-                                  _showChangeRoleDialog(user);
-                                }
-                              : null,
-                      icon: const Icon(Icons.manage_accounts),
-                      label: const Text('Manage User Role'),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor:
-                            user.isAdmin ? Colors.red : AppColors.primaryLight,
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.all(16),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
+            // Header + details scroll together, so long content (or a
+            // larger text scale) never overflows a fixed-height sheet —
+            // just scrolls within the max-height cap above instead.
+            Flexible(
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(24),
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: user.isAdmin
+                              ? [Colors.red, Colors.red.shade700]
+                              : [
+                                  Theme.of(context).colorScheme.primary,
+                                  Theme.of(
+                                    context,
+                                  ).colorScheme.primaryContainer,
+                                ],
                         ),
                       ),
+                      child: Column(
+                        children: [
+                          Container(
+                            width: 80,
+                            height: 80,
+                            decoration: const BoxDecoration(
+                              color: Colors.white,
+                              shape: BoxShape.circle,
+                            ),
+                            child: Icon(
+                              user.isAdmin
+                                  ? Icons.admin_panel_settings
+                                  : Icons.person,
+                              size: 40,
+                              color: user.isAdmin
+                                  ? Colors.red
+                                  : Theme.of(context).colorScheme.primary,
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                          Text(
+                            user.displayName,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              fontSize: 24,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.white,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 6,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.2),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Text(
+                              user.isAdmin ? 'Admin' : 'Pastor',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                ],
+                    Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _buildDetailRow(Icons.email, 'Email', user.email),
+                          const SizedBox(height: 16),
+                          _buildDetailRow(Icons.badge, 'User ID', user.uid),
+                          if (user.mission != null &&
+                              user.mission!.isNotEmpty) ...[
+                            const SizedBox(height: 16),
+                            FutureBuilder<Mission?>(
+                              future: MissionService.instance.getMissionByID(
+                                user.mission!,
+                              ),
+                              builder: (context, snapshot) {
+                                final missionName =
+                                    snapshot.data?.name ?? user.mission!;
+                                return _buildDetailRow(
+                                  Icons.business,
+                                  'Mission',
+                                  missionName,
+                                );
+                              },
+                            ),
+                          ],
+                          if (user.district != null) ...[
+                            const SizedBox(height: 16),
+                            FutureBuilder<String>(
+                              future: DistrictService().getDistrictNameById(
+                                user.district,
+                              ),
+                              builder: (context, snapshot) {
+                                final districtName =
+                                    snapshot.data ?? user.district!;
+                                return _buildDetailRow(
+                                  Icons.map,
+                                  'District',
+                                  districtName,
+                                );
+                              },
+                            ),
+                          ],
+                          if (user.region != null) ...[
+                            const SizedBox(height: 16),
+                            FutureBuilder<String>(
+                              future: RegionService().getRegionNameById(
+                                user.region,
+                              ),
+                              builder: (context, snapshot) {
+                                final regionName =
+                                    snapshot.data ?? user.region!;
+                                return _buildDetailRow(
+                                  Icons.place,
+                                  'Region',
+                                  regionName,
+                                );
+                              },
+                            ),
+                          ],
+                          if (user.role != null) ...[
+                            const SizedBox(height: 16),
+                            _buildDetailRow(Icons.work, 'Position', user.role!),
+                          ],
+                          const SizedBox(height: 24),
+                          // Actions
+                          SizedBox(
+                            width: double.infinity,
+                            child: ElevatedButton.icon(
+                              onPressed:
+                                  _currentUser?.userRole.canManageRole(
+                                        user.userRole,
+                                      ) ==
+                                      true
+                                  ? () {
+                                      Navigator.pop(context);
+                                      _showChangeRoleDialog(user);
+                                    }
+                                  : null,
+                              icon: const Icon(Icons.manage_accounts),
+                              label: const Text('Manage User Role'),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: user.isAdmin
+                                    ? Colors.red
+                                    : Theme.of(context).colorScheme.primary,
+                                foregroundColor: Colors.white,
+                                padding: const EdgeInsets.all(16),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
+                            ),
+                          ),
+                          if (_currentUser?.isAdmin == true) ...[
+                            const SizedBox(height: 12),
+                            SizedBox(
+                              width: double.infinity,
+                              child: OutlinedButton.icon(
+                                onPressed: () {
+                                  Navigator.pop(context);
+                                  _showChangeMissionDialog(user);
+                                },
+                                icon: const Icon(Icons.business),
+                                label: const Text('Change Mission'),
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: Theme.of(
+                                    context,
+                                  ).colorScheme.primary,
+                                  padding: const EdgeInsets.all(16),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                          SizedBox(
+                            height: MediaQuery.of(context).padding.bottom,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ],
@@ -844,8 +907,11 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(icon,
-            size: 20, color: Theme.of(context).colorScheme.onSurfaceVariant),
+        Icon(
+          icon,
+          size: 20,
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
         const SizedBox(width: 12),
         Expanded(
           child: Column(
@@ -896,7 +962,8 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
     if (availableRoles.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-            content: Text('You don\'t have permission to change roles')),
+          content: Text('You don\'t have permission to change roles'),
+        ),
       );
       return;
     }
@@ -908,6 +975,9 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (context) => Container(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.of(context).size.height * 0.85,
+        ),
         padding: const EdgeInsets.all(20),
         decoration: BoxDecoration(
           color: Theme.of(context).cardColor,
@@ -932,7 +1002,7 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
               children: [
                 Icon(
                   Icons.manage_accounts,
-                  color: AppColors.primaryLight,
+                  color: Theme.of(context).colorScheme.primary,
                   size: 28,
                 ),
                 const SizedBox(width: 12),
@@ -958,15 +1028,27 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
             ),
             const SizedBox(height: 20),
 
-            // Role selection list
-            ...availableRoles.map((role) => _buildRoleSelectionTile(
-                  role: role,
-                  isSelected: selectedRole == role,
-                  onTap: () {
-                    selectedRole = role;
-                    Navigator.pop(context, role);
-                  },
-                )),
+            // Role selection list — scrolls on its own so a long role list
+            // (e.g. every role, for a super admin) can never overflow the
+            // sheet's max height above, regardless of device/text scale.
+            Flexible(
+              child: SingleChildScrollView(
+                child: Column(
+                  children: availableRoles
+                      .map(
+                        (role) => _buildRoleSelectionTile(
+                          role: role,
+                          isSelected: selectedRole == role,
+                          onTap: () {
+                            selectedRole = role;
+                            Navigator.pop(context, role);
+                          },
+                        ),
+                      )
+                      .toList(),
+                ),
+              ),
+            ),
 
             const SizedBox(height: 20),
 
@@ -977,8 +1059,9 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
                 onPressed: () => Navigator.pop(context),
                 style: OutlinedButton.styleFrom(
                   padding: const EdgeInsets.symmetric(vertical: 12),
-                  side:
-                      BorderSide(color: Theme.of(context).colorScheme.outline),
+                  side: BorderSide(
+                    color: Theme.of(context).colorScheme.outline,
+                  ),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(10),
                   ),
@@ -1011,13 +1094,15 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
                 const Icon(Icons.check_circle, color: Colors.white),
                 const SizedBox(width: 12),
                 Text(
-                    'Role updated for ${user.displayName} to ${newRole.displayName}'),
+                  'Role updated for ${user.displayName} to ${newRole.displayName}',
+                ),
               ],
             ),
             backgroundColor: Colors.green,
             behavior: SnackBarBehavior.floating,
-            shape:
-                RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10),
+            ),
           ),
         );
       } catch (e) {
@@ -1033,11 +1118,58 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
             ),
             backgroundColor: Colors.red,
             behavior: SnackBarBehavior.floating,
-            shape:
-                RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10),
+            ),
           ),
         );
       }
+    }
+  }
+
+  Future<void> _showChangeMissionDialog(UserModel user) async {
+    final assignment = await showModalBottomSheet<_MissionAssignment>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => _ChangeMissionSheet(
+        targetUser: user,
+        currentMissionId: user.mission,
+        currentDistrictId: user.district,
+      ),
+    );
+    if (assignment == null) return;
+
+    try {
+      await userService.updateUserProfile(
+        uid: user.uid,
+        mission: assignment.missionId,
+        district: assignment.districtId,
+        region: assignment.regionId,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Mission updated for ${user.displayName}'),
+          backgroundColor: Colors.green,
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Error: $e'),
+          backgroundColor: Colors.red,
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+          ),
+        ),
+      );
     }
   }
 
@@ -1048,8 +1180,11 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
       builder: (context) => AlertDialog(
         title: Row(
           children: [
-            Icon(Icons.warning_amber_rounded,
-                color: Colors.red.shade400, size: 28),
+            Icon(
+              Icons.warning_amber_rounded,
+              color: Colors.red.shade400,
+              size: 28,
+            ),
             const SizedBox(width: 12),
             const Text('Delete User'),
           ],
@@ -1078,14 +1213,17 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
                   Text(
                     user.email,
                     style: TextStyle(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                        fontSize: 13),
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      fontSize: 13,
+                    ),
                   ),
                   Text(
                     user.role ?? 'User',
                     style: TextStyle(
                       color: _getRoleColor(
-                          user.userRole, Theme.of(context).brightness),
+                        user.userRole,
+                        Theme.of(context).brightness,
+                      ),
                       fontSize: 12,
                       fontWeight: FontWeight.w500,
                     ),
@@ -1096,10 +1234,7 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
             const SizedBox(height: 16),
             Text(
               'This action cannot be undone. The user and all their Borang B reports will be permanently removed from the system.',
-              style: TextStyle(
-                color: Colors.red.shade700,
-                fontSize: 13,
-              ),
+              style: TextStyle(color: Colors.red.shade700, fontSize: 13),
             ),
           ],
         ),
@@ -1137,7 +1272,8 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
                     const SizedBox(width: 12),
                     Expanded(
                       child: Text(
-                          '${user.displayName} has been deleted from user database'),
+                        '${user.displayName} has been deleted from user database',
+                      ),
                     ),
                   ],
                 ),
@@ -1207,17 +1343,18 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
         decoration: BoxDecoration(
           color: isSelected
               ? roleColor.withOpacity(
-                  Theme.of(context).brightness == Brightness.dark ? 0.2 : 0.1)
+                  Theme.of(context).brightness == Brightness.dark ? 0.2 : 0.1,
+                )
               : (brightness == Brightness.dark
-                  ? Theme.of(context).colorScheme.surfaceContainerHighest
-                  : Colors.grey.shade50),
+                    ? Theme.of(context).colorScheme.surfaceContainerHighest
+                    : Colors.grey.shade50),
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
             color: isSelected
                 ? roleColor
                 : (brightness == Brightness.dark
-                    ? Theme.of(context).colorScheme.outline
-                    : Colors.grey.shade200),
+                      ? Theme.of(context).colorScheme.outline
+                      : Colors.grey.shade200),
             width: isSelected ? 2 : 1,
           ),
         ),
@@ -1227,9 +1364,8 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
               padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
                 color: roleColor.withOpacity(
-                    Theme.of(context).brightness == Brightness.dark
-                        ? 0.2
-                        : 0.1),
+                  Theme.of(context).brightness == Brightness.dark ? 0.2 : 0.1,
+                ),
                 shape: BoxShape.circle,
               ),
               child: Icon(roleIcon, color: roleColor, size: 24),
@@ -1289,5 +1425,251 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
       case UserRole.user:
         return 'Basic access';
     }
+  }
+}
+
+class _MissionAssignment {
+  final String missionId;
+  final String? districtId;
+  final String? regionId;
+
+  _MissionAssignment({required this.missionId, this.districtId, this.regionId});
+}
+
+/// Bottom sheet to reassign an already-approved user's mission (and
+/// optionally district). Global-admin only: see the gate on the button
+/// that opens this in the card above.
+class _ChangeMissionSheet extends StatefulWidget {
+  final UserModel targetUser;
+  final String? currentMissionId;
+  final String? currentDistrictId;
+
+  const _ChangeMissionSheet({
+    required this.targetUser,
+    this.currentMissionId,
+    this.currentDistrictId,
+  });
+
+  @override
+  State<_ChangeMissionSheet> createState() => _ChangeMissionSheetState();
+}
+
+class _ChangeMissionSheetState extends State<_ChangeMissionSheet> {
+  final MissionService _missionService = MissionService();
+  final DistrictService _districtService = DistrictService.instance;
+
+  List<Mission> _missions = [];
+  List<District> _districts = [];
+  String? _selectedMissionId;
+  String? _selectedDistrictId;
+  bool _loadingMissions = true;
+  bool _loadingDistricts = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedMissionId = widget.currentMissionId;
+    _loadMissions();
+  }
+
+  Future<void> _loadMissions() async {
+    try {
+      final missions = await _missionService.getAllMissions();
+      if (!mounted) return;
+      setState(() {
+        _missions = missions;
+        _loadingMissions = false;
+      });
+      if (_selectedMissionId != null && _selectedMissionId!.isNotEmpty) {
+        await _loadDistricts(
+          _selectedMissionId!,
+          preselectDistrictId: widget.currentDistrictId,
+        );
+      }
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _loadingMissions = false);
+    }
+  }
+
+  Future<void> _loadDistricts(
+    String missionId, {
+    String? preselectDistrictId,
+  }) async {
+    setState(() {
+      _loadingDistricts = true;
+      _districts = [];
+      _selectedDistrictId = null;
+    });
+    try {
+      final districts = await _districtService.getDistrictsByMission(missionId);
+      if (!mounted) return;
+      setState(() {
+        _districts = districts;
+        _loadingDistricts = false;
+        if (preselectDistrictId != null &&
+            districts.any((d) => d.id == preselectDistrictId)) {
+          _selectedDistrictId = preselectDistrictId;
+        }
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _loadingDistricts = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: Theme.of(context).cardColor,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              margin: const EdgeInsets.only(bottom: 16),
+              width: 40,
+              height: 4,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            Row(
+              children: [
+                Icon(
+                  Icons.business,
+                  color: Theme.of(context).colorScheme.primary,
+                  size: 28,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    'Change Mission',
+                    style: TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.bold,
+                      color: Theme.of(context).colorScheme.onSurface,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const Divider(height: 24),
+            Text(
+              'Reassign ${widget.targetUser.displayName} to a different '
+              'mission (and optionally district).',
+              style: TextStyle(
+                fontSize: 14,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 20),
+            _loadingMissions
+                ? const Center(child: CircularProgressIndicator())
+                : DropdownButtonFormField<String>(
+                    initialValue: _selectedMissionId,
+                    decoration: const InputDecoration(
+                      labelText: 'Mission',
+                      border: OutlineInputBorder(),
+                    ),
+                    items: _missions
+                        .map(
+                          (m) => DropdownMenuItem(
+                            value: m.id,
+                            child: Text(m.name),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: (value) {
+                      setState(() => _selectedMissionId = value);
+                      if (value != null) _loadDistricts(value);
+                    },
+                  ),
+            const SizedBox(height: 16),
+            if (_selectedMissionId != null)
+              _loadingDistricts
+                  ? const Center(child: CircularProgressIndicator())
+                  : DropdownButtonFormField<String>(
+                      initialValue: _selectedDistrictId,
+                      decoration: const InputDecoration(
+                        labelText: 'District (optional)',
+                        border: OutlineInputBorder(),
+                      ),
+                      items: _districts
+                          .map(
+                            (d) => DropdownMenuItem(
+                              value: d.id,
+                              child: Text(d.name),
+                            ),
+                          )
+                          .toList(),
+                      onChanged: (value) =>
+                          setState(() => _selectedDistrictId = value),
+                    ),
+            const SizedBox(height: 20),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () => Navigator.pop(context),
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      side: BorderSide(
+                        color: Theme.of(context).colorScheme.outline,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                    child: const Text('Cancel'),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: ElevatedButton(
+                    onPressed: _selectedMissionId == null
+                        ? null
+                        : () {
+                            String? regionId;
+                            if (_selectedDistrictId != null) {
+                              for (final d in _districts) {
+                                if (d.id == _selectedDistrictId) {
+                                  regionId = d.regionId;
+                                  break;
+                                }
+                              }
+                            }
+                            Navigator.pop(
+                              context,
+                              _MissionAssignment(
+                                missionId: _selectedMissionId!,
+                                districtId: _selectedDistrictId,
+                                regionId: regionId,
+                              ),
+                            );
+                          },
+                    style: ElevatedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                    child: const Text('Save'),
+                  ),
+                ),
+              ],
+            ),
+            SizedBox(height: MediaQuery.of(context).padding.bottom),
+          ],
+        ),
+      ),
+    );
   }
 }

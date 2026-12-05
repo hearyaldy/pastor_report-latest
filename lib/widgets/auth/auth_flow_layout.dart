@@ -10,118 +10,150 @@ class AuthFlowLayout extends StatelessWidget {
     required this.subtitle,
     required this.child,
     this.showCard = true,
+    this.backgroundPattern = LineBackgroundPattern.standard,
+    this.showLogoWatermark = false,
   });
 
   final String title;
   final String subtitle;
   final Widget child;
   final bool showCard;
+  final LineBackgroundPattern backgroundPattern;
+  final bool showLogoWatermark;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
       body: LineThemeBackground(
-        child: SafeArea(
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final wide = constraints.maxWidth >= 960;
-              return SingleChildScrollView(
-                padding: EdgeInsets.all(wide ? 40 : 20),
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    minHeight: (constraints.maxHeight - (wide ? 80 : 40)).clamp(
-                      0.0,
-                      double.infinity,
-                    ),
-                  ),
-                  child: Center(
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(maxWidth: wide ? 1100 : 560),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.center,
-                        children: [
-                          if (wide) ...[
-                            const Expanded(child: _WelcomePanel()),
-                            const SizedBox(width: 64),
-                          ],
-                          Expanded(
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                if (!wide) ...[
-                                  const _Brand(),
-                                  const SizedBox(height: 24),
-                                ],
-                                Container(
-                                  padding: showCard
-                                      ? EdgeInsets.all(wide ? 32 : 24)
-                                      : EdgeInsets.zero,
-                                  decoration: showCard
-                                      ? BoxDecoration(
-                                          color: colors.surface,
-                                          borderRadius: BorderRadius.circular(
-                                            24,
-                                          ),
-                                          border: Border.all(
-                                            color: colors.outlineVariant,
-                                          ),
-                                          boxShadow: [
-                                            BoxShadow(
-                                              color: Colors.black.withAlpha(8),
-                                              blurRadius: 32,
-                                              offset: const Offset(0, 12),
-                                            ),
-                                          ],
-                                        )
-                                      : null,
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.stretch,
-                                    children: [
-                                      Text(
-                                        title,
-                                        style: theme.textTheme.headlineMedium
-                                            ?.copyWith(
-                                              fontWeight: FontWeight.w700,
-                                            ),
-                                      ),
-                                      const SizedBox(height: 10),
-                                      Text(
-                                        subtitle,
-                                        style: theme.textTheme.bodyMedium
-                                            ?.copyWith(
-                                              color: colors.onSurfaceVariant,
-                                              height: 1.6,
-                                            ),
-                                      ),
-                                      const SizedBox(height: 28),
-                                      child,
-                                    ],
-                                  ),
-                                ),
-                                const SizedBox(height: 24),
-                                Text(
-                                  'PastorPro · Digital Ministry Platform',
-                                  textAlign: TextAlign.center,
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: colors.onSurfaceVariant,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
+        pattern: backgroundPattern,
+        child: Stack(
+          children: [
+            if (showLogoWatermark)
+              Positioned(
+                right: -70,
+                bottom: -70,
+                child: IgnorePointer(
+                  child: Opacity(
+                    opacity: dark ? 0.08 : 0.06,
+                    child: Image.asset(
+                      'assets/icon/app_icon.png',
+                      width: 320,
+                      height: 320,
+                      excludeFromSemantics: true,
                     ),
                   ),
                 ),
-              );
-            },
-          ),
+              ),
+            SafeArea(
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final wide = constraints.maxWidth >= 960;
+                  return SingleChildScrollView(
+                    padding: EdgeInsets.all(wide ? 40 : 20),
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        minHeight: (constraints.maxHeight - (wide ? 80 : 40))
+                            .clamp(0.0, double.infinity),
+                      ),
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxWidth: wide ? 1100 : 560,
+                          ),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: [
+                              if (wide) ...[
+                                const Expanded(child: _WelcomePanel()),
+                                const SizedBox(width: 64),
+                              ],
+                              Expanded(
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    if (!wide) ...[
+                                      const _Brand(),
+                                      const SizedBox(height: 24),
+                                    ],
+                                    Container(
+                                      padding: showCard
+                                          ? EdgeInsets.all(wide ? 32 : 24)
+                                          : EdgeInsets.zero,
+                                      decoration: showCard
+                                          ? BoxDecoration(
+                                              color: colors.surface,
+                                              borderRadius:
+                                                  BorderRadius.circular(24),
+                                              border: Border.all(
+                                                color: colors.outlineVariant,
+                                              ),
+                                              boxShadow: [
+                                                BoxShadow(
+                                                  color: Colors.black.withAlpha(
+                                                    8,
+                                                  ),
+                                                  blurRadius: 32,
+                                                  offset: const Offset(0, 12),
+                                                ),
+                                              ],
+                                            )
+                                          : null,
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.stretch,
+                                        children: [
+                                          Text(
+                                            title,
+                                            style: theme
+                                                .textTheme
+                                                .headlineMedium
+                                                ?.copyWith(
+                                                  fontWeight: FontWeight.w700,
+                                                ),
+                                          ),
+                                          const SizedBox(height: 10),
+                                          Text(
+                                            subtitle,
+                                            style: theme.textTheme.bodyMedium
+                                                ?.copyWith(
+                                                  color:
+                                                      colors.onSurfaceVariant,
+                                                  height: 1.6,
+                                                ),
+                                          ),
+                                          const SizedBox(height: 28),
+                                          child,
+                                        ],
+                                      ),
+                                    ),
+                                    const SizedBox(height: 24),
+                                    Text(
+                                      'PastorPro · Digital Ministry Platform',
+                                      textAlign: TextAlign.center,
+                                      style: theme.textTheme.bodySmall
+                                          ?.copyWith(
+                                            color: colors.onSurfaceVariant,
+                                          ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
         ),
       ),
     );
